@@ -7,6 +7,7 @@ import { FaqAccordion } from "@/components/landing/FaqAccordion"
 import { PricingSection } from "@/components/landing/PricingSection"
 import { LogoIcon } from "@/components/shared/LogoIcon"
 import { REELS_ENABLED, WHATSAPP_LINK, CONTACT_EMAIL } from "@/lib/constants"
+import { AUTOPILOT_MAX_DAYS, autopilotPlanLengthNote, autopilotPlanLengthShort } from "@/lib/landing/autopilot-copy"
 
 export default async function RootPage() {
   let primaryHref = "/signup"
@@ -91,11 +92,12 @@ export default async function RootPage() {
                 </span>
                 <h1 className="text-4xl font-bold leading-[1.1] tracking-tight text-white sm:text-5xl lg:text-[3.4rem]">
                   Your brand URL →{" "}
-                  <span className="text-violet-400">30 days</span> of content
+                  <span className="text-violet-400">{AUTOPILOT_MAX_DAYS} days</span> of content
                 </h1>
                 <p className="mt-6 max-w-lg text-lg leading-relaxed text-gray-400">
                   SocioPosts learns your brand voice from your website and generates hooks, captions, reels, carousels, ad copy, and email sequences, all tailored to you, not templates.
                 </p>
+                <p className="mt-3 max-w-lg text-sm leading-relaxed text-gray-400">{autopilotPlanLengthNote()}</p>
                 <div className="mt-8 flex flex-wrap items-center gap-4">
                   <Link href={primaryHref} className="inline-flex items-center gap-2 rounded-full bg-violet-600 px-6 py-3 text-sm font-semibold text-white transition-all hover:bg-violet-700 hover:scale-[1.02]">
                     Start for free <ArrowRight className="h-4 w-4" />
@@ -135,7 +137,7 @@ export default async function RootPage() {
                 </div>
 
                 <div className="hero-frame-3 absolute inset-0 flex flex-col items-start justify-center rounded-2xl p-8" style={{ opacity: 0 }}>
-                  <p className="mb-3 text-xs font-medium uppercase tracking-widest text-gray-500">Step 3: 30 days ready</p>
+                  <p className="mb-3 text-xs font-medium uppercase tracking-widest text-gray-500">Step 3: Your plan is ready</p>
                   <div className="grid w-full grid-cols-6 gap-2">
                     {["bg-violet-500", "bg-blue-500", "bg-emerald-500", "bg-yellow-500", "bg-pink-500", "bg-orange-500"].map((color, i) => (
                       <div key={i} className={`${color} flex h-14 items-center justify-center rounded-lg text-xs font-bold text-white opacity-90`}>
@@ -143,7 +145,7 @@ export default async function RootPage() {
                       </div>
                     ))}
                   </div>
-                  <p className="mt-3 text-xs text-gray-400">6 content types · 30 posts generated</p>
+                  <p className="mt-3 text-xs text-gray-400">6 content types · up to {AUTOPILOT_MAX_DAYS} posts</p>
                 </div>
               </div>
             </div>
@@ -170,7 +172,7 @@ export default async function RootPage() {
             <div className="mb-10 text-center">
               <span className="mb-3 inline-block rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold uppercase tracking-widest text-violet-600">See it in action</span>
               <h2 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">Watch it work</h2>
-              <p className="mt-3 text-lg text-gray-500">Paste a URL. Get 30 days of content.</p>
+              <p className="mt-3 text-lg text-gray-500">Paste a URL. Get up to {AUTOPILOT_MAX_DAYS} days of content.</p>
             </div>
             <LiveDemo />
             <div className="mt-10 text-center">
@@ -192,7 +194,7 @@ export default async function RootPage() {
               {[
                 { Icon: Globe, step: "01", title: "Paste your URL", desc: "Drop in your website or store URL. SocioPosts reads your pages, products, and copy to understand your brand." },
                 { Icon: Sparkles, step: "02", title: "AI learns your brand", desc: "Our AI extracts your tone, audience, and positioning to build a brand profile unique to you." },
-                { Icon: Zap, step: "03", title: "Generate everything", desc: "Hooks, captions, reels, carousels, email sequences: 30 days of on-brand content in one click." },
+                { Icon: Zap, step: "03", title: "Generate everything", desc: `Hooks, captions, reels, carousels, email sequences: a full plan of on-brand content in one click (${autopilotPlanLengthShort()}).` },
               ].map(({ Icon, step, title, desc }) => (
                 <div key={step} className="rounded-2xl border border-gray-100 p-8 transition-shadow hover:shadow-md">
                   <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50">
@@ -225,7 +227,7 @@ export default async function RootPage() {
                 },
                 { title: "Carousels", desc: "Slide-by-slide content plans for educational and product carousels that actually get saved.", Icon: LayoutGrid },
                 { title: "Email Sequences", desc: "Welcome, nurture, and launch sequences written in your brand's tone, not a generic template.", Icon: Mail },
-                { title: "Autopilot ✈️", desc: "Our flagship: paste your URL, get 30 days of planned, ready-to-post content instantly.", Icon: Plane, highlight: true },
+                { title: "Autopilot ✈️", desc: `Our flagship: paste your URL, get a plan of ready-to-post content in one run (${autopilotPlanLengthShort()}).`, Icon: Plane, highlight: true },
               ].map(({ title, desc, Icon, highlight, comingSoon }) => (
                 <div key={title} className={`rounded-2xl p-6 transition-all hover:scale-[1.01] ${highlight ? "border border-violet-500/30 bg-violet-950/40" : "border border-white/5 bg-white/5"}`}>
                   <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-violet-500/10">
@@ -278,11 +280,12 @@ export default async function RootPage() {
               <div>
                 <span className="mb-4 inline-block rounded-full border border-violet-500/30 bg-violet-900/30 px-3 py-1 text-xs font-semibold uppercase tracking-widest text-violet-400">The flagship feature</span>
                 <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
-                  30 days of content.{" "}<span className="text-violet-400">One click.</span>
+                  {AUTOPILOT_MAX_DAYS} days of content.{" "}<span className="text-violet-400">One click.</span>
                 </h2>
                 <p className="mt-4 text-lg leading-relaxed text-gray-400">
-                  Autopilot reads your entire brand, builds a content strategy, and generates a full month of posts, including hooks, captions, format types, and posting schedule. No prompting. No editing templates. Just done.
+                  Autopilot reads your entire brand, builds a content strategy, and generates a full plan of posts, including hooks, captions, format types, and posting schedule. No prompting. No editing templates. Just done.
                 </p>
+                <p className="mt-3 text-sm leading-relaxed text-gray-400">{autopilotPlanLengthNote()}</p>
                 <Link href={primaryHref} className="mt-8 inline-flex items-center gap-2 rounded-full bg-violet-600 px-6 py-3 text-sm font-semibold text-white transition-all hover:bg-violet-700">
                   Try Autopilot free <ArrowRight className="h-4 w-4" />
                 </Link>

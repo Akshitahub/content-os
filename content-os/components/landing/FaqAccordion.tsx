@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { ChevronDown } from "lucide-react"
+import { autopilotPlanLengthShort } from "@/lib/landing/autopilot-copy"
 
 const FAQS = [
   {
@@ -26,7 +27,7 @@ const FAQS = [
   },
   {
     q: "How many credits does one generation use?",
-    a: "One simple rule: 1 credit for each piece of text, 4 credits for each AI image. A hook or a caption uses 1 credit (a blog post 2). Formats with AI images cost more: Post 5, Story 10, Carousel 10, and each extra AI slide background 4. Autopilot (a full month of content in one click) sums the real cost of everything it generates. Your monthly balance is shown in Settings.",
+    a: `One simple rule: 1 credit for each piece of text, 4 credits for each AI image. A hook or a caption uses 1 credit (a blog post 2). Formats with AI images cost more: Post 5, Story 10, Carousel 10, and each extra AI slide background 4. Autopilot (a ${autopilotPlanLengthShort()}, in one click) sums the real cost of everything it generates. Your monthly balance is shown in Settings.`,
   },
 ]
 
