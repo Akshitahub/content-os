@@ -9,6 +9,12 @@ import { LogoIcon } from "@/components/shared/LogoIcon"
 import { REELS_ENABLED, WHATSAPP_LINK, CONTACT_EMAIL } from "@/lib/constants"
 import { AUTOPILOT_MAX_DAYS, autopilotPlanLengthNote, autopilotPlanLengthShort } from "@/lib/landing/autopilot-copy"
 
+// What a visitor can do with reels today. Video is behind REELS_ENABLED;
+// written reel scripts already work through Deep Content, which
+// components/generate/CreatePicker.tsx shows to Agency only.
+const REEL_AVAILABILITY =
+  "Not available yet: reel videos with AI voiceover. Available now on the Agency plan: written reel scripts with a hook, scenes and a call to action."
+
 export default async function RootPage() {
   let primaryHref = "/signup"
   let primaryLabel = "Get started free"
@@ -95,8 +101,13 @@ export default async function RootPage() {
                   <span className="text-violet-400">{AUTOPILOT_MAX_DAYS} days</span> of content
                 </h1>
                 <p className="mt-6 max-w-lg text-lg leading-relaxed text-gray-400">
-                  SocioPosts learns your brand voice from your website and generates hooks, captions, reels, carousels, ad copy, and email sequences, all tailored to you, not templates.
+                  {REELS_ENABLED
+                    ? "SocioPosts learns your brand voice from your website and generates hooks, captions, posts, carousels, stories, ads and reels, all tailored to you, not templates."
+                    : "SocioPosts learns your brand voice from your website and generates hooks, captions, posts, carousels, stories and ads, all tailored to you, not templates."}
                 </p>
+                {!REELS_ENABLED && (
+                  <p className="mt-3 max-w-lg text-sm leading-relaxed text-gray-400">{REEL_AVAILABILITY}</p>
+                )}
                 <p className="mt-3 max-w-lg text-sm leading-relaxed text-gray-400">{autopilotPlanLengthNote()}</p>
                 <div className="mt-8 flex flex-wrap items-center gap-4">
                   <Link href={primaryHref} className="inline-flex items-center gap-2 rounded-full bg-violet-600 px-6 py-3 text-sm font-semibold text-white transition-all hover:bg-violet-700 hover:scale-[1.02]">
@@ -194,7 +205,7 @@ export default async function RootPage() {
               {[
                 { Icon: Globe, step: "01", title: "Paste your URL", desc: "Drop in your website or store URL. SocioPosts reads your pages, products, and copy to understand your brand." },
                 { Icon: Sparkles, step: "02", title: "AI learns your brand", desc: "Our AI extracts your tone, audience, and positioning to build a brand profile unique to you." },
-                { Icon: Zap, step: "03", title: "Generate everything", desc: `Hooks, captions, reels, carousels, email sequences: a full plan of on-brand content in one click (${autopilotPlanLengthShort()}).` },
+                { Icon: Zap, step: "03", title: "Generate everything", desc: `Hooks, captions, ${REELS_ENABLED ? "reels, " : ""}carousels, email sequences: a full plan of on-brand content in one click (${autopilotPlanLengthShort()}).` },
               ].map(({ Icon, step, title, desc }) => (
                 <div key={step} className="rounded-2xl border border-gray-100 p-8 transition-shadow hover:shadow-md">
                   <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50">
@@ -220,22 +231,24 @@ export default async function RootPage() {
               {[
                 { title: "Hook Generator", desc: "Scroll-stopping first lines tuned to your brand voice, with the reasoning behind each one.", Icon: Zap },
                 {
-                  title: "Reel Scripts",
-                  desc: "Full voiceover scripts with hooks, body, and CTAs, ready to record in 60 seconds.",
+                  title: "Reels",
+                  desc: REELS_ENABLED
+                    ? "Full voiceover scripts with hooks, body, and CTAs, turned into an AI voiceover video."
+                    : REEL_AVAILABILITY,
                   Icon: Film,
-                  comingSoon: !REELS_ENABLED,
+                  badge: REELS_ENABLED ? undefined : "Video coming soon",
                 },
                 { title: "Carousels", desc: "Slide-by-slide content plans for educational and product carousels that actually get saved.", Icon: LayoutGrid },
                 { title: "Email Sequences", desc: "Welcome, nurture, and launch sequences written in your brand's tone, not a generic template.", Icon: Mail },
                 { title: "Autopilot ✈️", desc: `Our flagship: paste your URL, get a plan of ready-to-post content in one run (${autopilotPlanLengthShort()}).`, Icon: Plane, highlight: true },
-              ].map(({ title, desc, Icon, highlight, comingSoon }) => (
+              ].map(({ title, desc, Icon, highlight, badge }: { title: string; desc: string; Icon: React.ElementType; highlight?: boolean; badge?: string }) => (
                 <div key={title} className={`rounded-2xl p-6 transition-all hover:scale-[1.01] ${highlight ? "border border-violet-500/30 bg-violet-950/40" : "border border-white/5 bg-white/5"}`}>
                   <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-violet-500/10">
                     <Icon className="h-5 w-5 text-violet-400" />
                   </div>
                   <div className="mb-1.5 flex items-center gap-2">
                     <h3 className="font-semibold text-white">{title}</h3>
-                    {comingSoon && <span className="inline-block shrink-0 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-300">Coming soon</span>}
+                    {badge && <span className="inline-block shrink-0 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-300">{badge}</span>}
                   </div>
                   <p className="text-sm leading-relaxed text-gray-400">{desc}</p>
                   {highlight && <span className="mt-3 inline-block rounded-full bg-violet-600/20 px-2.5 py-0.5 text-xs font-semibold text-violet-300">Flagship</span>}
@@ -255,7 +268,7 @@ export default async function RootPage() {
             </div>
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
               {[
-                { Icon: Gem, title: "Jewellery & Accessories", desc: "Handmade, silver, gold, fashion: generate hooks and reels that make people stop and save." },
+                { Icon: Gem, title: "Jewellery & Accessories", desc: `Handmade, silver, gold, fashion: generate hooks and ${REELS_ENABLED ? "reels" : "posts"} that make people stop and save.` },
                 { Icon: Leaf, title: "Skincare & Wellness", desc: "Natural, ayurvedic, D2C: content that builds trust, not just hype." },
                 { Icon: Shirt, title: "Fashion & Apparel", desc: "Ethnic, western, sustainable: captions that match your vibe exactly." },
                 { Icon: Home, title: "Home & Lifestyle", desc: "Decor, gifting, organics: content plans that keep you consistent on Instagram." },
