@@ -4,6 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { Check } from "lucide-react"
 import { PLAN_LIMITS } from "@/types/app"
+import { AUTOPILOT_MAX_DAYS, AUTOPILOT_FULL_PLANS } from "@/lib/landing/autopilot-copy"
 import { POST as POST_CREDIT_COST } from "@/lib/usage/credit-costs"
 import { REELS_ENABLED, ENABLED_SOCIAL_PLATFORMS } from "@/lib/constants"
 
@@ -54,10 +55,16 @@ function reelNote(planId: "starter" | "pro" | "agency"): string {
 
 // The Autopilot bullet, straight from PLAN_LIMITS: runs a month, each run's
 // span and output, and that it spends the same credit pool.
+// A plan shorter than the headline Autopilot promise says so outright,
+// so the Starter card can be compared against the "30 days" on the page.
 function autopilotNote(planId: "starter" | "pro" | "agency"): string {
   const { days, slots, maxRunsPerMonth: runs } = PLAN_LIMITS[planId].autopilot
   const pieces = `${slots} piece${slots === 1 ? "" : "s"}${runs === 1 ? "" : " each"}`
-  return `Up to ${runs} Autopilot run${runs === 1 ? "" : "s"} a month (${days}-day plan, ${pieces}), using the same credits`
+  const runsText = `Up to ${runs} Autopilot run${runs === 1 ? "" : "s"} a month`
+  if (days < AUTOPILOT_MAX_DAYS) {
+    return `${runsText}: a ${days}-day plan (${pieces}) per run, not the ${AUTOPILOT_MAX_DAYS}-day plan on ${AUTOPILOT_FULL_PLANS}, using the same credits`
+  }
+  return `${runsText} (${days}-day plan, ${pieces}), using the same credits`
 }
 
 // Brand count straight from PLAN_LIMITS rather than hand-typed, so this
