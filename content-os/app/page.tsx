@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Globe, Zap, Sparkles, Star, ArrowRight, Check, Gem, Leaf, Shirt, Home, Film, LayoutGrid, Mail, Plane, MessageCircle } from "lucide-react"
+import { Globe, Zap, Sparkles, Star, ArrowRight, Check, Gem, Leaf, Shirt, Home, Film, LayoutGrid, Mail, Plane, MessageCircle, FileText, Smartphone, Megaphone } from "lucide-react"
 import { createClient } from "@/lib/supabase/server"
 import { ScrollNavHandler } from "@/components/landing/ScrollNavHandler"
 import { LiveDemo } from "@/components/landing/LiveDemo"
@@ -14,6 +14,41 @@ import { AUTOPILOT_MAX_DAYS, autopilotPlanLengthNote, autopilotPlanLengthShort }
 // components/generate/CreatePicker.tsx shows to Agency only.
 const REEL_AVAILABILITY =
   "Not available yet: reel videos with AI voiceover. Available now on the Agency plan: written reel scripts with a hook, scenes and a call to action."
+
+type LandingTool = { title: string; desc: string; Icon: React.ElementType; highlight?: boolean }
+
+const REELS_TOOL: LandingTool = {
+  title: "Reels",
+  desc: REELS_ENABLED
+    ? "Full voiceover scripts with hooks, body, and CTAs, turned into an AI voiceover video."
+    : REEL_AVAILABILITY,
+  Icon: Film,
+}
+
+// Only formats a new account can generate today (components/generate/
+// CreatePicker.tsx, non-Agency cards). The headline count is read from this
+// list, so it can't promise a tool the grid doesn't show.
+const AVAILABLE_TOOLS: LandingTool[] = [
+  { title: "Hook Generator", desc: "Scroll-stopping first lines tuned to your brand voice, with the reasoning behind each one.", Icon: Zap },
+  { title: "Posts", desc: "A complete post in one click: hook, caption, hashtags and an AI visual, for Instagram and Facebook.", Icon: FileText },
+  { title: "Carousels", desc: "Slide-by-slide content plans for educational and product carousels that actually get saved.", Icon: LayoutGrid },
+  { title: "Stories", desc: "3 to 5 connected Instagram story slides that tell one story from start to finish.", Icon: Smartphone },
+  { title: "Ads", desc: "Upload a product photo and SocioPosts places it in an AI-generated scene, ready for Instagram ads.", Icon: Megaphone },
+  ...(REELS_ENABLED ? [REELS_TOOL] : []),
+  { title: "Autopilot ✈️", desc: `Our flagship: paste your URL, get a plan of ready-to-post content in one run (${autopilotPlanLengthShort()}).`, Icon: Plane, highlight: true },
+]
+
+// Shown apart from the grid and left out of the count. Email sequences have
+// a table and a Library view but no generator anywhere in the app yet.
+const NOT_YET_AVAILABLE: LandingTool[] = [
+  ...(REELS_ENABLED ? [] : [REELS_TOOL]),
+  { title: "Email Sequences", desc: "Welcome, nurture and launch email sequences written in your brand's tone.", Icon: Mail },
+]
+
+const COUNT_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"]
+function toolCountWord(n: number): string {
+  return COUNT_WORDS[n] ?? String(n)
+}
 
 export default async function RootPage() {
   let primaryHref = "/signup"
@@ -205,7 +240,7 @@ export default async function RootPage() {
               {[
                 { Icon: Globe, step: "01", title: "Paste your URL", desc: "Drop in your website or store URL. SocioPosts reads your pages, products, and copy to understand your brand." },
                 { Icon: Sparkles, step: "02", title: "AI learns your brand", desc: "Our AI extracts your tone, audience, and positioning to build a brand profile unique to you." },
-                { Icon: Zap, step: "03", title: "Generate everything", desc: `Hooks, captions, ${REELS_ENABLED ? "reels, " : ""}carousels, email sequences: a full plan of on-brand content in one click (${autopilotPlanLengthShort()}).` },
+                { Icon: Zap, step: "03", title: "Generate everything", desc: `Hooks, captions, ${REELS_ENABLED ? "reels, " : ""}carousels and stories: a full plan of on-brand content in one click (${autopilotPlanLengthShort()}).` },
               ].map(({ Icon, step, title, desc }) => (
                 <div key={step} className="rounded-2xl border border-gray-100 p-8 transition-shadow hover:shadow-md">
                   <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50">
@@ -225,36 +260,39 @@ export default async function RootPage() {
           <div className="mx-auto max-w-6xl">
             <div className="mb-12 text-center">
               <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">Everything your content team needs</h2>
-              <p className="mt-3 text-gray-400">Six tools. One platform. Zero creative blocks.</p>
+              <p className="mt-3 text-gray-400">{toolCountWord(AVAILABLE_TOOLS.length)} tools you can use today. One platform. Zero creative blocks.</p>
             </div>
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
-              {[
-                { title: "Hook Generator", desc: "Scroll-stopping first lines tuned to your brand voice, with the reasoning behind each one.", Icon: Zap },
-                {
-                  title: "Reels",
-                  desc: REELS_ENABLED
-                    ? "Full voiceover scripts with hooks, body, and CTAs, turned into an AI voiceover video."
-                    : REEL_AVAILABILITY,
-                  Icon: Film,
-                  badge: REELS_ENABLED ? undefined : "Video coming soon",
-                },
-                { title: "Carousels", desc: "Slide-by-slide content plans for educational and product carousels that actually get saved.", Icon: LayoutGrid },
-                { title: "Email Sequences", desc: "Welcome, nurture, and launch sequences written in your brand's tone, not a generic template.", Icon: Mail },
-                { title: "Autopilot ✈️", desc: `Our flagship: paste your URL, get a plan of ready-to-post content in one run (${autopilotPlanLengthShort()}).`, Icon: Plane, highlight: true },
-              ].map(({ title, desc, Icon, highlight, badge }: { title: string; desc: string; Icon: React.ElementType; highlight?: boolean; badge?: string }) => (
+              {AVAILABLE_TOOLS.map(({ title, desc, Icon, highlight }) => (
                 <div key={title} className={`rounded-2xl p-6 transition-all hover:scale-[1.01] ${highlight ? "border border-violet-500/30 bg-violet-950/40" : "border border-white/5 bg-white/5"}`}>
                   <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-violet-500/10">
                     <Icon className="h-5 w-5 text-violet-400" />
                   </div>
-                  <div className="mb-1.5 flex items-center gap-2">
-                    <h3 className="font-semibold text-white">{title}</h3>
-                    {badge && <span className="inline-block shrink-0 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-300">{badge}</span>}
-                  </div>
+                  <h3 className="mb-1.5 font-semibold text-white">{title}</h3>
                   <p className="text-sm leading-relaxed text-gray-400">{desc}</p>
                   {highlight && <span className="mt-3 inline-block rounded-full bg-violet-600/20 px-2.5 py-0.5 text-xs font-semibold text-violet-300">Flagship</span>}
                 </div>
               ))}
             </div>
+            {NOT_YET_AVAILABLE.length > 0 && (
+              <div className="mt-8 rounded-2xl border border-dashed border-white/15 p-6">
+                <h3 className="flex items-center gap-2 font-semibold text-white">
+                  Not available yet
+                  <span className="inline-block rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-300">Coming soon</span>
+                </h3>
+                <p className="mt-1 text-sm text-gray-400">These are not counted in the tools above.</p>
+                <ul className="mt-4 grid gap-4 sm:grid-cols-2">
+                  {NOT_YET_AVAILABLE.map(({ title, desc, Icon }) => (
+                    <li key={title} className="flex gap-3">
+                      <Icon className="mt-0.5 h-5 w-5 shrink-0 text-gray-400" aria-hidden="true" />
+                      <p className="text-sm leading-relaxed text-gray-400">
+                        <span className="font-semibold text-white">{title}.</span> {desc}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         </section>
 
