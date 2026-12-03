@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { PasswordInput } from "@/components/ui/password-input"
 import { Label } from "@/components/ui/label"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 
@@ -104,7 +104,10 @@ function SignupForm() {
   return (
     <Card className="w-full max-w-md">
       <CardHeader className="space-y-1">
-        <CardTitle className="text-2xl">{isAgency ? "Subscribe to Agency" : "Create your account"}</CardTitle>
+        {/* The page's only heading, so it is the h1 (CardTitle renders an h3). */}
+        <h1 className="text-2xl font-semibold leading-none tracking-tight">
+          {isAgency ? "Subscribe to Agency" : "Create your account"}
+        </h1>
         <CardDescription>
           {isAgency
             ? "Agency doesn't include a free trial — create your account and you'll go straight to checkout."
