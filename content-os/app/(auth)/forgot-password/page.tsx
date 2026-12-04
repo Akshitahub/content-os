@@ -10,7 +10,7 @@ import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card"
 
 const schema = z.object({
   email: z.string().email("Please enter a valid email address"),
@@ -45,7 +45,7 @@ export default function ForgotPasswordPage() {
             </div>
           </div>
           <div className="space-y-2 text-center">
-            <h2 className="text-xl font-semibold">Check your email</h2>
+            <h1 className="text-xl font-semibold">Check your email</h1>
             <p className="text-sm text-muted-foreground">
               If <span className="font-medium text-foreground">{sentEmail}</span> is registered,
               you&apos;ll receive a reset link shortly. Check your spam folder if you don&apos;t see it
@@ -65,7 +65,7 @@ export default function ForgotPasswordPage() {
   return (
     <Card className="w-full max-w-md">
       <CardHeader className="space-y-1">
-        <CardTitle className="text-2xl">Reset password</CardTitle>
+        <h1 className="text-2xl font-semibold leading-none tracking-tight">Reset password</h1>
         <CardDescription>Enter your email and we&apos;ll send you a reset link</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

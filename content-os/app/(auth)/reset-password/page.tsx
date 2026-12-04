@@ -10,7 +10,7 @@ import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
 import { PasswordInput } from "@/components/ui/password-input"
 import { Label } from "@/components/ui/label"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 
 const schema = z
@@ -50,7 +50,7 @@ export default function ResetPasswordPage() {
   return (
     <Card className="w-full max-w-md">
       <CardHeader className="space-y-1">
-        <CardTitle className="text-2xl">Set new password</CardTitle>
+        <h1 className="text-2xl font-semibold leading-none tracking-tight">Set new password</h1>
         <CardDescription>Choose a strong password for your account</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

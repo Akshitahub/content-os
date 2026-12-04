@@ -4,7 +4,7 @@ import { useState } from "react"
 import { useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { Mail, CheckCircle2, Loader2 } from "lucide-react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { createClient } from "@/lib/supabase/client"
@@ -49,7 +49,7 @@ export default function VerifyEmailPage() {
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
           <Mail className="h-7 w-7 text-primary" />
         </div>
-        <CardTitle className="text-2xl">Check your email</CardTitle>
+        <h1 className="text-2xl font-semibold leading-none tracking-tight">Check your email</h1>
         <CardDescription className="text-base">
           We sent a confirmation link to{" "}
           {email ? (
