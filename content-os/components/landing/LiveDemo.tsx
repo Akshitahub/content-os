@@ -71,7 +71,7 @@ export function LiveDemo() {
                   maxWidth: "100%",
                 }}
               >
-                mynykaa.com
+                yourbrand.com
               </span>
             </div>
             <button className="rounded-full bg-violet-600 px-6 py-2 text-sm font-semibold text-white shadow-md">
@@ -98,10 +98,10 @@ export function LiveDemo() {
               style={{ animation: "fade-in 0.4s ease-out 0.8s both" }}
             >
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-pink-400 to-rose-500 text-lg font-bold text-white shadow">
-                N
+                Y
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold">Nykaa</p>
+                <p className="text-sm font-semibold">Your brand</p>
                 <p className="truncate text-xs text-muted-foreground">Beauty & Wellness · Bold, empowering</p>
               </div>
               <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">✓ Ready</span>
@@ -146,7 +146,7 @@ export function LiveDemo() {
             style={{ opacity: 0, animation: "phase-cycle 8s infinite 6s" }}
           >
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold">Content Calendar, July 2025</p>
+              <p className="text-xs font-semibold">Content Calendar</p>
               <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-700">30 posts planned</span>
             </div>
             <div className="grid grid-cols-7 gap-1">
