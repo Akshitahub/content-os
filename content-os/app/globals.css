@@ -24,9 +24,7 @@
   --input: 220 13% 91%;
   /* Text-field edge: 220 9% 52% is 3.9:1 on white and 3.6:1 on muted
      (WCAG 1.4.11 needs 3:1). --input stays light because outline buttons
-     and other non-field controls share it. Input applies it with "!"
-     because the unlayered "* { border-color }" rule below otherwise beats
-     every Tailwind border-colour utility. */
+     and other non-field controls share it. */
   --field-border: 220 9% 52%;
   --ring: 262.1 83.3% 57.8%;
   --radius: 0.5rem;
@@ -99,11 +97,16 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
-* {
-  border-color: hsl(var(--border));
-}
+/* In the base layer so Tailwind utilities (border-white/5, bg-*, text-*)
+   override these defaults. Unlayered, "* { border-color }" beat every
+   border-colour utility on the site. */
+@layer base {
+  * {
+    border-color: hsl(var(--border));
+  }
 
-body {
-  background-color: hsl(var(--background));
-  color: hsl(var(--foreground));
+  body {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+  }
 }
