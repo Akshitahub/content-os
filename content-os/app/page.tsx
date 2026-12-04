@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Globe, Zap, Sparkles, Star, ArrowRight, Check, Gem, Leaf, Shirt, Home, Film, LayoutGrid, Mail, Plane, MessageCircle, FileText, Smartphone, Megaphone } from "lucide-react"
+import { Globe, Zap, Sparkles, ArrowRight, Check, Gem, Leaf, Shirt, Home, Film, LayoutGrid, Mail, Plane, MessageCircle, FileText, Smartphone, Megaphone } from "lucide-react"
 import { createClient } from "@/lib/supabase/server"
 import { ScrollNavHandler } from "@/components/landing/ScrollNavHandler"
 import { LiveDemo } from "@/components/landing/LiveDemo"
@@ -388,32 +388,33 @@ export default async function RootPage() {
         </section>
 
         {/* BETA TESTER TESTIMONIALS */}
+        {/* Real people who tried the beta, credited by name and the role they
+            hold, with what they said in their words. Add someone here only
+            with their OK on the exact line. */}
         <section className="border-t border-gray-100 bg-white px-6 py-20 sm:px-8 sm:py-28">
           <div className="mx-auto max-w-6xl">
             <div className="mb-12 text-center">
               <span className="mb-3 inline-block rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold uppercase tracking-widest text-violet-600">Beta feedback</span>
-              <h2 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
-                Loved by Indian creators &amp; D2C brands
-              </h2>
-              <p className="mt-3 text-gray-500">Join hundreds of brands already creating content with SocioPosts</p>
+              <h2 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">What our first testers said</h2>
+              <p className="mt-3 text-gray-500">People who tried the SocioPosts beta, in their own words.</p>
             </div>
             <div className="grid gap-8 sm:grid-cols-3">
               {[
-                { quote: "Overall experience is quite good. Really like the calendar section. Very professional and smooth AI.", name: "D2C Brand Owner (Beta Tester)", role: "D2C Brand Owner", initials: "BT", color: "bg-violet-600" },
-                { quote: "Wow, you built this? The UI is very professional. Left bar is nice and elaborates every section.", name: "Social Media Manager (Beta Tester)", role: "Social Media Manager", initials: "BT", color: "bg-pink-600" },
-                { quote: "The AI actually sounds like our brand. This saves us hours every week.", name: "Instagram Creator (Beta Tester)", role: "Instagram Creator", initials: "BT", color: "bg-emerald-600" },
-              ].map(({ quote, name, role, initials, color }, i) => (
-                <div key={i} className="flex flex-col rounded-2xl border border-gray-100 bg-white p-8 shadow-sm transition-shadow hover:shadow-md">
+                { quote: "Smooth UI, and it's detailed. It has everything a user could ask for.", name: "Muskan Gautam", role: "Product Strategist, Equities", initials: "MG", color: "bg-violet-600" },
+                { quote: "The calendar section is smooth.", name: "Gourav Sharma", role: "Full Stack Engineer", initials: "GS", color: "bg-pink-600" },
+                { quote: "It's professional.", name: "Anannya Singh", role: "ECE-AI student, IGDTUW", initials: "AS", color: "bg-emerald-600" },
+              ].map(({ quote, name, role, initials, color }) => (
+                <figure key={name} className="flex flex-col rounded-2xl border border-gray-100 bg-white p-8 shadow-sm transition-shadow hover:shadow-md">
                   <p className="mb-2 text-5xl font-black leading-none text-violet-200" aria-hidden="true">&ldquo;</p>
-                  <p className="flex-1 text-sm leading-relaxed text-gray-700">{quote}</p>
-                  <div className="mt-6 flex items-center gap-3">
-                    <div className={`${color} flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white`}>{initials}</div>
+                  <blockquote className="flex-1 text-sm leading-relaxed text-gray-700">{quote}</blockquote>
+                  <figcaption className="mt-6 flex items-center gap-3">
+                    <div className={`${color} flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white`} aria-hidden="true">{initials}</div>
                     <div>
                       <p className="text-sm font-semibold text-gray-900">{name}</p>
-                      <p className="text-xs text-gray-500">{role}</p>
+                      <p className="text-xs text-gray-500">{role} · Beta tester</p>
                     </div>
-                  </div>
-                </div>
+                  </figcaption>
+                </figure>
               ))}
             </div>
           </div>
@@ -422,38 +423,6 @@ export default async function RootPage() {
         {/* PRICING */}
         <section className="border-t border-gray-100 bg-white px-6 py-20 sm:px-8 sm:py-28">
           <PricingSection />
-        </section>
-
-        {/* TESTIMONIALS */}
-        <section className="px-6 py-20 sm:px-8 sm:py-28" style={{ backgroundColor: "#0f0f0f" }}>
-          <div className="mx-auto max-w-6xl">
-            <div className="mb-12 text-center">
-              <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">Brands love it</h2>
-            </div>
-            <div className="grid gap-6 sm:grid-cols-3">
-              {[
-                { quote: "The UI is so smooth, genuinely pretty to use. And the calendar section is really well built, exactly how I'd want to plan content.", name: "Gaurav", role: "Software Engineer", initials: "G", color: "bg-violet-600" },
-                { quote: "It's fast. Like, actually fast. Fastlane is hands-down the best feature. I don't think I could go back to planning content manually.", name: "Anannya", role: "Engineering Student", initials: "A", color: "bg-blue-600" },
-                { quote: "As a business owner, time is the one thing I don't have enough of. This gives it back to me.", name: "Sambhav", role: "Business Owner", initials: "S", color: "bg-emerald-600" },
-              ].map(({ quote, name, role, initials, color }) => (
-                <div key={name} className="rounded-2xl border border-white/5 bg-white/5 p-6">
-                  <div className="mb-4 flex items-center gap-1">
-                    {[1, 2, 3, 4, 5].map((i) => (
-                      <Star key={i} className="h-3.5 w-3.5 fill-yellow-400 text-yellow-400" />
-                    ))}
-                  </div>
-                  <p className="mb-6 text-sm leading-relaxed text-gray-300">&ldquo;{quote}&rdquo;</p>
-                  <div className="flex items-center gap-3">
-                    <div className={`${color} flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold text-white`}>{initials}</div>
-                    <div>
-                      <p className="text-sm font-semibold text-white">{name}</p>
-                      {role && <p className="text-xs text-gray-400">{role}</p>}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
         </section>
 
         {/* FAQ */}
