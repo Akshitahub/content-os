@@ -1,6 +1,7 @@
 "use client"
 
-import { Clapperboard, Camera, GalleryHorizontal } from "lucide-react"
+import { Clapperboard, Camera, GalleryHorizontal, Smartphone } from "lucide-react"
+import { REELS_ENABLED } from "@/lib/constants"
 
 // Pure CSS animated demo — no video files, no state, no refs.
 // 4 phases cycle every 8s via CSS animation-delay.
@@ -114,7 +115,11 @@ export function LiveDemo() {
           >
             <p className="text-center text-xs font-semibold text-muted-foreground">Your content is ready 🎉</p>
             {[
-              { Icon: Clapperboard, type: "Reel Script", text: "Your skin is not a problem to solve. It’s a story to tell. 💄", delay: "0s" },
+              // Show only formats a visitor can generate today: reels stay out
+              // of the demo until REELS_ENABLED is on.
+              REELS_ENABLED
+                ? { Icon: Clapperboard, type: "Reel Script", text: "Your skin is not a problem to solve. It’s a story to tell. 💄", delay: "0s" }
+                : { Icon: Smartphone, type: "Instagram Story", text: "Your skin is not a problem to solve. It’s a story to tell. 💄", delay: "0s" },
               { Icon: Camera, type: "Instagram Post", text: "Bold lips, bolder you. Shop the new collection before it sells out!", delay: "0.15s" },
               { Icon: GalleryHorizontal, type: "Carousel", text: "5 skincare mistakes you didn’t know were aging you faster", delay: "0.3s" },
             ].map((card) => (
