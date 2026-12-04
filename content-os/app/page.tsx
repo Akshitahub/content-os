@@ -38,11 +38,10 @@ const AVAILABLE_TOOLS: LandingTool[] = [
   { title: "Autopilot ✈️", desc: `Our flagship: paste your URL, get a plan of ready-to-post content in one run (${autopilotPlanLengthShort()}).`, Icon: Plane, highlight: true },
 ]
 
-// Shown apart from the grid and left out of the count. Email sequences have
-// a table and a Library view but no generator anywhere in the app yet.
+// Shown apart from the grid and left out of the count. Only list something
+// here once it is actually being built.
 const NOT_YET_AVAILABLE: LandingTool[] = [
   ...(REELS_ENABLED ? [] : [REELS_TOOL]),
-  { title: "Email Sequences", desc: "Welcome, nurture and launch email sequences written in your brand's tone.", Icon: Mail },
 ]
 
 const COUNT_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"]
@@ -280,7 +279,7 @@ export default async function RootPage() {
                   Not available yet
                   <span className="inline-block rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-300">Coming soon</span>
                 </h3>
-                <p className="mt-1 text-sm text-gray-400">These are not counted in the tools above.</p>
+                <p className="mt-1 text-sm text-gray-400">{NOT_YET_AVAILABLE.length === 1 ? "This is" : "These are"} not counted in the tools above.</p>
                 <ul className="mt-4 grid gap-4 sm:grid-cols-2">
                   {NOT_YET_AVAILABLE.map(({ title, desc, Icon }) => (
                     <li key={title} className="flex gap-3">
