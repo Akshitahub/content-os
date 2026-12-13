@@ -19,6 +19,7 @@ import { topicQuotes } from "./story-frames"
  *   the topic), copied word for word; a reviewer's name only if given.
  * - before_after: the before and after lines, short and different, with no
  *   number the topic / product / brand profile doesn't state.
+ * - notes_app: 2-7 short casual lines, no number nobody stated.
  * - stat_callout: only when the user's topic, the product or the brand
  *   profile states a number (statFacts); the number on the image must be
  *   one of those, and the line under it may carry no other number.
@@ -36,6 +37,9 @@ const STAT_LINE_MAX_WORDS = 8
 const STAT_FACT_MAX_WORDS = 24
 const MAX_STAT_FACTS = 8
 const BEFORE_AFTER_MAX_WORDS = 10
+const NOTES_MIN_LINES = 2
+const NOTES_MAX_LINES = 7
+const NOTES_LINE_MAX_WORDS = 14
 const FALLBACK = "bold_statement" as const
 
 export interface PostTemplateContext {
@@ -148,6 +152,7 @@ export function postTemplatePromptBlock(ctx: PostTemplateContext): { rule: strin
     ctx.occasion ? ` Pick festive_poster when this post is about ${ctx.occasion} -- a greeting poster for the occasion.` : "",
     ctx.reviews.length ? " Pick review_card when the post is built around the customer review quoted in the topic -- the image shows that review word for word." : "",
     ` Pick before_after ONLY when the post is genuinely about a change -- a real problem the reader has and what it's like after (the image shows the two side by side: the before in words, the after on the photo). Don't force it onto a post that isn't a change.`,
+    ` Pick notes_app when the post reads best as a personal, honest note -- a founder's thought, a confession, a mini-rant, a list to self; it renders as a phone note (no photo) with post_big_words as its title.`,
     ctx.stats.length ? ` Pick stat_callout ONLY when one of these REAL NUMBERS is this post's point -- the image shows that one number huge with a short line under it: ${ctx.stats.map((f) => f.replace(/"/g, "'")).join(" | ")}. Never pick it for a number not stated there.` : "",
   ].join("")
   const fields = [
@@ -157,6 +162,7 @@ export function postTemplatePromptBlock(ctx: PostTemplateContext): { rule: strin
     ctx.reviews.length ? `,\n  "review_quote": "ONLY if suggested_template is review_card -- the customer review from the topic, copied WORD FOR WORD (max ${REVIEW_MAX_WORDS} words), never invented or reworded, otherwise omit",\n  "review_author": "ONLY if suggested_template is review_card and the topic names the reviewer -- their name exactly as given, otherwise null"` : "",
     ctx.stats.length ? `,\n  "stat_value": "ONLY if suggested_template is stat_callout -- the number copied from one of the REAL NUMBERS with its unit, max ${STAT_VALUE_MAX_CHARS} characters (e.g. 12-hour, 4.8/5, ₹499, 50,000+), never rounded, changed or invented, otherwise omit",\n  "stat_line": "ONLY if suggested_template is stat_callout -- what that number means for the reader, max ${STAT_LINE_MAX_WORDS} words, no other numbers, otherwise omit"` : "",
     `,\n  "before_text": "ONLY if suggested_template is before_after -- the BEFORE state in the reader's own words, max ${BEFORE_AFTER_MAX_WORDS} words (e.g. Frizz by noon, every humid day), no numbers unless the topic gives them, otherwise omit",\n  "after_text": "ONLY if suggested_template is before_after -- the AFTER state, max ${BEFORE_AFTER_MAX_WORDS} words, specific and honest (no promises the caption doesn't make), no numbers unless the topic gives them, otherwise omit"`,
+    `,\n  "notes_lines": "ONLY if suggested_template is notes_app -- an array of ${NOTES_MIN_LINES}-${NOTES_MAX_LINES} lines of the note, each under ${NOTES_LINE_MAX_WORDS + 1} words, casual and first person like someone typing on their phone (lowercase is fine, no hashtags, no emojis), saying what the caption says, no numbers unless the topic gives them, otherwise omit"`,
   ].join("")
   return { rule, fields }
 }
@@ -184,6 +190,7 @@ function strip(c: GeneratedCaption): GeneratedCaption {
   delete rest.stat_fact
   delete rest.before_text
   delete rest.after_text
+  delete rest.notes_lines
   return rest
 }
 
@@ -192,7 +199,7 @@ const fallback = (c: GeneratedCaption, why: string): GeneratedCaption => {
   return { ...strip(c), suggested_template: FALLBACK }
 }
 
-const DATA_BOUND = ["listicle_cover", "festive_poster", "review_card", "stat_callout", "before_after"] as const
+const DATA_BOUND = ["listicle_cover", "festive_poster", "review_card", "stat_callout", "before_after", "notes_app"] as const
 
 /** Final say on the data-bound templates: requirement checked, fields cleaned, the number / occasion set here. */
 export function finishPostTemplates(c: GeneratedCaption, ctx: PostTemplateContext | undefined): GeneratedCaption {
@@ -213,6 +220,19 @@ export function finishPostTemplates(c: GeneratedCaption, ctx: PostTemplateContex
     const real = new Set((ctx.stats ?? []).flatMap((f) => numbersIn(f).map(sameNumber)))
     if (numbersIn(line).some((n) => !real.has(sameNumber(n)))) return fallback(c, `stat_line "${line}" carries a number nobody stated`)
     return { ...strip(c), suggested_template: template, stat_value: value, stat_line: line, stat_fact: fact }
+  }
+
+  if (template === "notes_app") {
+    const lines = (Array.isArray(c.notes_lines) ? c.notes_lines : [])
+      .filter((l): l is string => typeof l === "string" && !!l.trim())
+      .map((l) => clampWords(l.replace(/#\w+/g, " "), NOTES_LINE_MAX_WORDS))
+      .filter(Boolean)
+      .slice(0, NOTES_MAX_LINES)
+    if (lines.length < NOTES_MIN_LINES) return fallback(c, `${lines.length} note line(s)`)
+    const real = new Set([...numbersIn(ctx.topic), ...(ctx.stats ?? []).flatMap(numbersIn)].map(sameNumber))
+    const unstated = numbersIn(lines.join(" ")).find((n) => !real.has(sameNumber(n)))
+    if (unstated) return fallback(c, `${unstated} isn't a number the topic, product or brand profile states`)
+    return { ...strip(c), suggested_template: template, notes_lines: lines }
   }
 
   if (template === "before_after") {

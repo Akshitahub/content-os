@@ -772,6 +772,14 @@ export async function generatePostImage(rawOptions: GeneratePostImageOptions): P
   // overlay for ANY template) falls through to the existing "no caption
   // text" plain-background path below instead of producing a broken,
   // empty checklist card.
+  // notes_app: the note is drawn by the post design (lib/image/post-card-compositor.ts)
+  // over this plain card -- no photo, so no image-model call and no spend.
+  if (options.template === "notes_app") {
+    const { width, height } = resolvePostImageDimensions(options.aspectRatio)
+    const buffer = await sharp({ create: { width, height, channels: 3, background: "#fbf8f1" } }).jpeg({ quality: 90 }).toBuffer()
+    return { success: true, buffer, mimeType: "image/jpeg", fullPrompt: "notes_app (plain card, no AI photo)", provider: "none", attempts: [], textComposited: false, textStyle: null }
+  }
+
   if (options.template === "hard_truth_checklist" && options.checklistHeadline?.trim()) {
     try {
       const { buffer: composited, warnings } = await compositeHardTruthChecklistWithWarnings({

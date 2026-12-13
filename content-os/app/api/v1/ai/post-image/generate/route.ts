@@ -174,8 +174,8 @@ async function handlePost(request: Request, timer: GenerationTimer) {
   // annotated_product (draws the product photo itself). No fit = generated.
   // ...nor for the editorial graphic look (a flat layout, never a photo).
   // Words in the picture only on a generated, untexted photo-led post.
-  const inSceneText = requestedInSceneText && !captionText?.trim() && template !== "hard_truth_checklist" && template !== "annotated_product" ? requestedInSceneText : null
-  const brandPhoto = inSceneText || template === "hard_truth_checklist" || template === "annotated_product" || visualStyle === "editorial_graphic"
+  const inSceneText = requestedInSceneText && !captionText?.trim() && template !== "hard_truth_checklist" && template !== "annotated_product" && template !== "notes_app" ? requestedInSceneText : null
+  const brandPhoto = inSceneText || template === "hard_truth_checklist" || template === "annotated_product" || template === "notes_app" || visualStyle === "editorial_graphic"
     ? null
     : (await chooseFittingPhotos(await createAdminClient(), brand, {
         productId: productId ?? null, productName: product?.name ?? null, kinds: PHOTO_KINDS_FOR.post,

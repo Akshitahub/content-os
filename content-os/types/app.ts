@@ -121,6 +121,9 @@ export type GeneratedCaption = {
    * state before and after, short, with no number nobody stated. */
   before_text?: string | null
   after_text?: string | null
+  /** notes_app only -- the note's lines (casual, first person), checked by
+   * lib/ai/post-template-rules.ts; the title is post_big_words. */
+  notes_lines?: string[] | null
   /** Full Post only (includeImagePrompt): the ONE message the post commits
    * to before any copy. Returned with the caption; not persisted (the
    * captions row has no column for it). */

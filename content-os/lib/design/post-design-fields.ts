@@ -9,7 +9,7 @@ import type { PostTemplateId } from "./post-templates"
  */
 
 /** Templates drawn in the story frame language; blank, hard_truth_checklist and annotated_product keep their own rendering. */
-export const POST_DESIGN_TEMPLATES = ["bold_statement", "product_focus", "quote_card", "minimal", "listicle_cover", "festive_poster", "review_card", "stat_callout", "before_after"] as const
+export const POST_DESIGN_TEMPLATES = ["bold_statement", "product_focus", "quote_card", "minimal", "listicle_cover", "festive_poster", "review_card", "stat_callout", "before_after", "notes_app"] as const
 export type PostDesignTemplate = (typeof POST_DESIGN_TEMPLATES)[number]
 /** The looks any post can switch between; the data-bound three need their own data. */
 export const POST_DESIGN_LOOKS = ["bold_statement", "product_focus", "quote_card", "minimal"] as const satisfies readonly PostDesignTemplate[]
@@ -37,6 +37,8 @@ export interface PostDesign {
   stat?: string
   /** before_after: the two panels' lines (checked: lib/ai/post-template-rules.ts). */
   panels?: { before: string; after: string }
+  /** notes_app: the note's lines (no photo -- the card is the post). */
+  note_lines?: string[]
 }
 
 const STAT_MAX_CHARS = 14
@@ -53,6 +55,7 @@ export const postDesignSchema = z.object({
   items: z.array(z.string().max(120)).max(10).optional(),
   quote: z.string().max(240).optional(),
   stat: z.string().trim().max(STAT_MAX_CHARS).optional(),
+  note_lines: z.array(z.string().trim().min(1).max(160)).min(1).max(8).optional(),
   panels: z.object({ before: z.string().trim().min(1).max(120), after: z.string().trim().min(1).max(120) }).optional(),
 })
 
@@ -72,6 +75,7 @@ export function clampPostDesign(d: PostDesign): PostDesign {
     ...(d.badge ? { badge: clampWords(d.badge, 3) } : {}),
     ...(d.quote ? { quote: clampWords(d.quote, 24) } : {}),
     ...(d.stat ? { stat: d.stat.trim().slice(0, STAT_MAX_CHARS) } : {}),
+    ...(d.note_lines ? { note_lines: d.note_lines.map((l) => clampWords(l, 16)).filter(Boolean).slice(0, 7) } : {}),
     ...(d.panels ? { panels: { before: clampWords(d.panels.before, PANEL_MAX_WORDS), after: clampWords(d.panels.after, PANEL_MAX_WORDS) } } : {}),
   }
 }
@@ -98,6 +102,7 @@ export interface PostDesignCaptionFields {
   stat_line?: string | null
   before_text?: string | null
   after_text?: string | null
+  notes_lines?: string[] | null
 }
 
 export function initialPostDesign(template: PostTemplateId | string | null | undefined, fields: PostDesignCaptionFields, seed = Math.floor(Math.random() * 2 ** 30)): PostDesign | null {
@@ -118,6 +123,12 @@ export function initialPostDesign(template: PostTemplateId | string | null | und
   if (template === "stat_callout" && fields.stat_value?.trim() && fields.stat_line?.trim()) {
     return { template, big_words: clampWords(fields.stat_line, POST_BIG_WORDS_MAX + 1), script_line: clampWords(fields.post_script_line, POST_SCRIPT_LINE_MAX), stat: fields.stat_value.trim().slice(0, STAT_MAX_CHARS), seed }
   }
+  // The note's title and lines.
+  const noteLines = (fields.notes_lines ?? []).map((l) => l.trim()).filter(Boolean)
+  if (template === "notes_app" && noteLines.length >= 2) {
+    const title = clampWords(fields.post_big_words, POST_BIG_WORDS_MAX) || clampWords(fields.fallbackWords?.find((w) => w?.trim()), POST_BIG_WORDS_MAX)
+    if (title) return { template, big_words: title, script_line: clampWords(fields.post_script_line, POST_SCRIPT_LINE_MAX), note_lines: noteLines.slice(0, 7), seed }
+  }
   // The post's hook over the two panels.
   if (template === "before_after" && fields.before_text?.trim() && fields.after_text?.trim()) {
     const head = clampWords(fields.post_big_words, POST_BIG_WORDS_MAX) || clampWords(fields.fallbackWords?.find((w) => w?.trim()), POST_BIG_WORDS_MAX)
@@ -131,6 +142,8 @@ export function initialPostDesign(template: PostTemplateId | string | null | und
 
 /** The looks this design can switch between: the four, plus its own data-bound template. */
 export function postDesignLooks(d: PostDesign): PostDesignTemplate[] {
+  // A note has no photo under it: the other looks would draw on a blank card.
+  if (d.template === "notes_app") return ["notes_app"]
   const own = d.quote ? "review_card" : d.stat ? "stat_callout" : d.panels ? "before_after" : d.badge ? (/^\d+$/.test(d.badge) ? "listicle_cover" : "festive_poster") : null
   return own ? [...POST_DESIGN_LOOKS, own] : [...POST_DESIGN_LOOKS]
 }
@@ -157,6 +170,7 @@ export function postDesignFor(fields: PostDesignFields, template?: PostDesign["t
 export function candidatePostDesigns(fields: PostDesignFields, count: number): PostDesign[] {
   const first = postDesignFor(fields)
   if (!first) return []
+  if (first.template === "notes_app") return [first]
   const others = (["bold_statement", "product_focus", "quote_card"] as const).filter((t) => t !== first.template && (t !== "product_focus" || fields.hasProduct))
   return [first, ...others.map((t, i) => postDesignFor(fields, t, first.seed + 7919 * (i + 1))!)].slice(0, Math.max(1, count))
 }

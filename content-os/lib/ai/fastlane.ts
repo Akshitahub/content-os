@@ -614,6 +614,7 @@ async function generatePostSlot(
       review_quote: caption.review_quote, review_author: caption.review_author,
       stat_value: caption.stat_value, stat_line: caption.stat_line,
       before_text: caption.before_text, after_text: caption.after_text,
+      notes_lines: caption.notes_lines,
     },
   }
 }

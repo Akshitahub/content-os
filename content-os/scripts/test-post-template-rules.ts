@@ -15,7 +15,7 @@ async function test(name: string, fn: () => void | Promise<void>) {
 async function main() {
   const { finishPostTemplates, occasionNamedIn, postTemplateContext, postTemplatePromptBlock, statFacts } = await import("@/lib/ai/post-template-rules")
   const { availablePostTemplates } = await import("@/lib/design/post-templates")
-  const { initialPostDesign } = await import("@/lib/design/post-design-fields")
+  const { initialPostDesign, postDesignLooks } = await import("@/lib/design/post-design-fields")
   const cap = (c: Partial<GeneratedCaption>): GeneratedCaption => ({ caption_text: "", hashtags: [], cta: "", character_count: 0, ...c } as GeneratedCaption)
 
   const listCaption = "Three easy ways to wear olive chinos:\n1. Tuck in a white tee\n2. Roll the hem once\n3. Pair with white sneakers\nShop now 👇"
@@ -138,6 +138,19 @@ async function main() {
     const d = initialPostDesign("before_after", { post_big_words: "Your 4pm skin, fixed", before_text: "Dull skin", after_text: "A glow" }, 1)
     assert.deepEqual(d?.panels, { before: "Dull skin", after: "A glow" })
     assert.equal(initialPostDesign("before_after", { post_big_words: "Glow" }, 1)?.template, "bold_statement")
+  })
+
+  await test("notes_app: 2-7 casual lines, no unstated number; a note has only its own look", () => {
+    const ctx = { topic: "skincare lessons I learned by 22", occasion: null, stats: [], reviews: [] }
+    const ok = finishPostTemplates(cap({ suggested_template: "notes_app", notes_lines: ["sunscreen is not optional", "stop scrubbing #skincare", ""] }), ctx)
+    assert.equal(ok.suggested_template, "notes_app")
+    assert.deepEqual(ok.notes_lines, ["sunscreen is not optional", "stop scrubbing"])
+    assert.equal(finishPostTemplates(cap({ suggested_template: "notes_app", notes_lines: ["just one line"] }), ctx).suggested_template, "bold_statement")
+    assert.equal(finishPostTemplates(cap({ suggested_template: "notes_app", notes_lines: ["a line", "9 out of 10 agree"] }), ctx).suggested_template, "bold_statement")
+    const d = initialPostDesign("notes_app", { post_big_words: "things i wish i knew at 22", notes_lines: ["a", "b"] }, 1)
+    assert.deepEqual(d?.note_lines, ["a", "b"])
+    assert.deepEqual(postDesignLooks(d!), ["notes_app"])
+    assert.equal(initialPostDesign("notes_app", { post_big_words: "x" }, 1)?.template, "bold_statement")
   })
 
   console.log(`\n${passed} passed`)

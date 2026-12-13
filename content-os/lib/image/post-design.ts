@@ -6,7 +6,7 @@ import { POST_DESIGN_TEMPLATES, clampPostDesign, postDesignFor, type PostDesign,
 import { uploadMediaToStorage } from "@/lib/storage/upload-media"
 import type { SubjectBox } from "@/lib/image/subject-boxes"
 import { frameLogo } from "@/lib/design/logo-settings"
-import { renderBeforeAfterCard } from "@/lib/image/post-card-compositor"
+import { renderBeforeAfterCard, renderNotesCard } from "@/lib/image/post-card-compositor"
 
 /**
  * A feed post in the story frame language (lib/image/story-frame-compositor.ts):
@@ -29,6 +29,7 @@ const FRAME_FOR: Record<(typeof POST_DESIGN_TEMPLATES)[number], PostFrame> = {
   stat_callout: "post_stat",
   // Drawn by its own card renderer (below); the bold look if its panels are missing.
   before_after: "post_bold",
+  notes_app: "post_bold",
 }
 
 const SQUARE_CANVAS: FrameCanvas = { w: 1080, h: 1080, safeTop: 80, safeBottom: 80, side: 72 }
@@ -47,6 +48,14 @@ export async function renderPostDesign(
   subjectBoxes?: SubjectBox[] | null,
 ): Promise<Buffer> {
   const d = clampPostDesign(design)
+  // The note is the whole post; the base (a plain card) is never shown under it.
+  if (d.template === "notes_app" && d.note_lines?.length) {
+    const logo = frameLogo(brand)
+    return renderNotesCard({
+      palette: resolveBrandPalette(brand), fontId: resolveTypography(brand as BrandRow).heading, brandName: brand.name,
+      logoUrl: logo.logo_url, showLogo: logo.show_logo, headline: d.big_words, scriptLine: d.script_line, lines: d.note_lines,
+    }, canvasForAspect(aspect))
+  }
   if (d.template === "before_after" && d.panels) {
     const logo = frameLogo(brand)
     const cv = canvasForAspect(aspect)
