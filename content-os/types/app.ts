@@ -117,6 +117,10 @@ export type GeneratedCaption = {
   stat_value?: string | null
   stat_line?: string | null
   stat_fact?: string | null
+  /** before_after only -- checked by lib/ai/post-template-rules.ts: the
+   * state before and after, short, with no number nobody stated. */
+  before_text?: string | null
+  after_text?: string | null
   /** Full Post only (includeImagePrompt): the ONE message the post commits
    * to before any copy. Returned with the caption; not persisted (the
    * captions row has no column for it). */

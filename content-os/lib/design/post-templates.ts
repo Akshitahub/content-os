@@ -10,7 +10,7 @@
 // color-theme selector. Layout x color are two independent choices, not
 // preset combos.
 
-export type PostTemplateId = "bold_statement" | "product_focus" | "quote_card" | "minimal" | "blank" | "hard_truth_checklist" | "annotated_product" | "listicle_cover" | "festive_poster" | "review_card" | "stat_callout"
+export type PostTemplateId = "bold_statement" | "product_focus" | "quote_card" | "minimal" | "blank" | "hard_truth_checklist" | "annotated_product" | "listicle_cover" | "festive_poster" | "review_card" | "stat_callout" | "before_after"
 
 export interface PostTemplateMeta {
   id: PostTemplateId
@@ -53,6 +53,9 @@ export const POST_TEMPLATES: PostTemplateMeta[] = [
   // One huge number and what it means -- the number is always one the
   // topic, product or brand profile states (lib/ai/post-template-rules.ts).
   { id: "stat_callout", label: "Stat Callout", description: "One real number, huge, and what it means", requiresStat: true },
+  // Two panels: the before in muted words, the after as the photo with its line
+  // (lib/image/post-card-compositor.ts) -- checked like the others.
+  { id: "before_after", label: "Before / After", description: "Two panels: the problem, then the change", requiresListCheck: true },
 ]
 
 /** The templates a post can use: each data-bound one only when its data exists. */

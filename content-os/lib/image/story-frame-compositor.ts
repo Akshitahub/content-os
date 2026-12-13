@@ -1505,3 +1505,12 @@ function loadFonts(displayId: FontId): Promise<{ display: fontkit.Font; script: 
   fontQueue = run.catch(() => undefined)
   return run
 }
+
+// For the cards that aren't a photo with words on it (lib/image/post-card-compositor.ts).
+export const fetchFrameImage = fetchImage
+export const frameLogoImage = logoImage
+/** The frame fonts for a brand's heading font (display face resolved as the frames do). */
+export async function loadFrameFonts(fontId: FontId | string | null | undefined): Promise<{ displayId: FontId; display: fontkit.Font; script: fontkit.Font; box: fontkit.Font; fontFiles: string[] }> {
+  const displayId = frameDisplayFont(isFontId(fontId) ? fontId : DEFAULT_FONT_ID)
+  return { displayId, ...(await loadFonts(displayId)) }
+}

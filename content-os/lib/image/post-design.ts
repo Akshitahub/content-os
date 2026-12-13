@@ -6,6 +6,7 @@ import { POST_DESIGN_TEMPLATES, clampPostDesign, postDesignFor, type PostDesign,
 import { uploadMediaToStorage } from "@/lib/storage/upload-media"
 import type { SubjectBox } from "@/lib/image/subject-boxes"
 import { frameLogo } from "@/lib/design/logo-settings"
+import { renderBeforeAfterCard } from "@/lib/image/post-card-compositor"
 
 /**
  * A feed post in the story frame language (lib/image/story-frame-compositor.ts):
@@ -26,6 +27,8 @@ const FRAME_FOR: Record<(typeof POST_DESIGN_TEMPLATES)[number], PostFrame> = {
   festive_poster: "post_festive",
   review_card: "post_review",
   stat_callout: "post_stat",
+  // Drawn by its own card renderer (below); the bold look if its panels are missing.
+  before_after: "post_bold",
 }
 
 const SQUARE_CANVAS: FrameCanvas = { w: 1080, h: 1080, safeTop: 80, safeBottom: 80, side: 72 }
@@ -44,6 +47,15 @@ export async function renderPostDesign(
   subjectBoxes?: SubjectBox[] | null,
 ): Promise<Buffer> {
   const d = clampPostDesign(design)
+  if (d.template === "before_after" && d.panels) {
+    const logo = frameLogo(brand)
+    const cv = canvasForAspect(aspect)
+    return renderBeforeAfterCard({
+      palette: resolveBrandPalette(brand), fontId: resolveTypography(brand as BrandRow).heading, brandName: brand.name,
+      logoUrl: logo.logo_url, showLogo: logo.show_logo, headline: d.big_words, scriptLine: d.script_line,
+      before: d.panels.before, after: d.panels.after, photoUrl: baseImageUrl, subjectBoxes: subjectBoxes ?? null,
+    }, cv)
+  }
   return renderFrame({
     // No checked number, no stat frame: the bold look with the same words.
     frame: d.template === "stat_callout" && !d.stat ? "post_bold" : FRAME_FOR[d.template],

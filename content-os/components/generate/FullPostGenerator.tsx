@@ -311,6 +311,7 @@ export function FullPostGenerator({ brandId, products }: Props) {
             festive_occasion: caption.festive_occasion, festive_greeting: caption.festive_greeting, festive_line: caption.festive_line,
             review_quote: caption.review_quote, review_author: caption.review_author,
             stat_value: caption.stat_value, stat_line: caption.stat_line,
+            before_text: caption.before_text, after_text: caption.after_text,
           })
           const finalDesign = design ? { ...design, aspect: aspectRatio } : null
           setPostDesign(finalDesign)
@@ -1615,6 +1616,7 @@ const POST_DESIGN_LABEL: Record<PostDesign["template"], string> = {
   festive_poster: "Festive",
   review_card: "Review",
   stat_callout: "Stat",
+  before_after: "Before / After",
 }
 
 /** The designed post's words and look -- every change re-renders on the server, no credits. */
@@ -1706,7 +1708,7 @@ function CandidateSwitcher({ candidates, onPick }: { candidates: { list: PostCan
 
 const TEMPLATE_LOOK_LABEL: Partial<Record<PostDesign["template"], string>> = {
   bold_statement: "Bold", product_focus: "Product", quote_card: "Quote", minimal: "Minimal",
-  listicle_cover: "List", festive_poster: "Festive", review_card: "Review", stat_callout: "Stat",
+  listicle_cover: "List", festive_poster: "Festive", review_card: "Review", stat_callout: "Stat", before_after: "Before / After",
 }
 
 /** One finished post of this session: what's on screen, and its critic score once known. */

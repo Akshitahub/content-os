@@ -9,7 +9,7 @@ import type { PostTemplateId } from "./post-templates"
  */
 
 /** Templates drawn in the story frame language; blank, hard_truth_checklist and annotated_product keep their own rendering. */
-export const POST_DESIGN_TEMPLATES = ["bold_statement", "product_focus", "quote_card", "minimal", "listicle_cover", "festive_poster", "review_card", "stat_callout"] as const
+export const POST_DESIGN_TEMPLATES = ["bold_statement", "product_focus", "quote_card", "minimal", "listicle_cover", "festive_poster", "review_card", "stat_callout", "before_after"] as const
 export type PostDesignTemplate = (typeof POST_DESIGN_TEMPLATES)[number]
 /** The looks any post can switch between; the data-bound three need their own data. */
 export const POST_DESIGN_LOOKS = ["bold_statement", "product_focus", "quote_card", "minimal"] as const satisfies readonly PostDesignTemplate[]
@@ -35,9 +35,12 @@ export interface PostDesign {
   items?: string[]
   /** stat_callout: the real number (checked against the topic / product / brand profile). */
   stat?: string
+  /** before_after: the two panels' lines (checked: lib/ai/post-template-rules.ts). */
+  panels?: { before: string; after: string }
 }
 
 const STAT_MAX_CHARS = 14
+const PANEL_MAX_WORDS = 12
 
 /** What the render / schedule / re-edit routes accept as a post's design. */
 export const postDesignSchema = z.object({
@@ -50,6 +53,7 @@ export const postDesignSchema = z.object({
   items: z.array(z.string().max(120)).max(10).optional(),
   quote: z.string().max(240).optional(),
   stat: z.string().trim().max(STAT_MAX_CHARS).optional(),
+  panels: z.object({ before: z.string().trim().min(1).max(120), after: z.string().trim().min(1).max(120) }).optional(),
 })
 
 export function isPostDesignTemplate(id: PostTemplateId | string | null | undefined): id is PostDesignTemplate {
@@ -68,6 +72,7 @@ export function clampPostDesign(d: PostDesign): PostDesign {
     ...(d.badge ? { badge: clampWords(d.badge, 3) } : {}),
     ...(d.quote ? { quote: clampWords(d.quote, 24) } : {}),
     ...(d.stat ? { stat: d.stat.trim().slice(0, STAT_MAX_CHARS) } : {}),
+    ...(d.panels ? { panels: { before: clampWords(d.panels.before, PANEL_MAX_WORDS), after: clampWords(d.panels.after, PANEL_MAX_WORDS) } } : {}),
   }
 }
 
@@ -91,6 +96,8 @@ export interface PostDesignCaptionFields {
   review_author?: string | null
   stat_value?: string | null
   stat_line?: string | null
+  before_text?: string | null
+  after_text?: string | null
 }
 
 export function initialPostDesign(template: PostTemplateId | string | null | undefined, fields: PostDesignCaptionFields, seed = Math.floor(Math.random() * 2 ** 30)): PostDesign | null {
@@ -111,6 +118,11 @@ export function initialPostDesign(template: PostTemplateId | string | null | und
   if (template === "stat_callout" && fields.stat_value?.trim() && fields.stat_line?.trim()) {
     return { template, big_words: clampWords(fields.stat_line, POST_BIG_WORDS_MAX + 1), script_line: clampWords(fields.post_script_line, POST_SCRIPT_LINE_MAX), stat: fields.stat_value.trim().slice(0, STAT_MAX_CHARS), seed }
   }
+  // The post's hook over the two panels.
+  if (template === "before_after" && fields.before_text?.trim() && fields.after_text?.trim()) {
+    const head = clampWords(fields.post_big_words, POST_BIG_WORDS_MAX) || clampWords(fields.fallbackWords?.find((w) => w?.trim()), POST_BIG_WORDS_MAX)
+    if (head) return { template, big_words: head, script_line: clampWords(fields.post_script_line, POST_SCRIPT_LINE_MAX), panels: { before: clampWords(fields.before_text, PANEL_MAX_WORDS), after: clampWords(fields.after_text, PANEL_MAX_WORDS) }, seed }
+  }
   const look = (POST_DESIGN_LOOKS as readonly string[]).includes(template) ? template as PostDesignTemplate : "bold_statement"
   const bigWords = clampWords(fields.post_big_words, POST_BIG_WORDS_MAX) || clampWords(fields.fallbackWords?.find((w) => w?.trim()), POST_BIG_WORDS_MAX)
   if (!bigWords) return null
@@ -119,7 +131,7 @@ export function initialPostDesign(template: PostTemplateId | string | null | und
 
 /** The looks this design can switch between: the four, plus its own data-bound template. */
 export function postDesignLooks(d: PostDesign): PostDesignTemplate[] {
-  const own = d.quote ? "review_card" : d.stat ? "stat_callout" : d.badge ? (/^\d+$/.test(d.badge) ? "listicle_cover" : "festive_poster") : null
+  const own = d.quote ? "review_card" : d.stat ? "stat_callout" : d.panels ? "before_after" : d.badge ? (/^\d+$/.test(d.badge) ? "listicle_cover" : "festive_poster") : null
   return own ? [...POST_DESIGN_LOOKS, own] : [...POST_DESIGN_LOOKS]
 }
 

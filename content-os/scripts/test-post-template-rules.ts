@@ -128,6 +128,18 @@ async function main() {
     assert.equal(initialPostDesign("stat_callout", { post_big_words: "Glow up" }, 1)?.template, "bold_statement")
   })
 
+  await test("before_after: two different short lines, no unstated number", () => {
+    const ctx = { topic: "serum for skin that looks dull by 4pm", occasion: null, stats: [], reviews: [] }
+    const ok = finishPostTemplates(cap({ suggested_template: "before_after", before_text: "Dull, tired skin by 4pm", after_text: "A glow that lasts all evening" }), ctx)
+    assert.equal(ok.suggested_template, "before_after")
+    assert.equal(finishPostTemplates(cap({ suggested_template: "before_after", before_text: "Dull skin", after_text: "3x brighter in a week" }), ctx).suggested_template, "bold_statement")
+    assert.equal(finishPostTemplates(cap({ suggested_template: "before_after", before_text: "Dull skin", after_text: "" }), ctx).suggested_template, "bold_statement")
+    assert.equal(finishPostTemplates(cap({ suggested_template: "before_after", before_text: "Dull skin", after_text: "dull skin!" }), ctx).suggested_template, "bold_statement")
+    const d = initialPostDesign("before_after", { post_big_words: "Your 4pm skin, fixed", before_text: "Dull skin", after_text: "A glow" }, 1)
+    assert.deepEqual(d?.panels, { before: "Dull skin", after: "A glow" })
+    assert.equal(initialPostDesign("before_after", { post_big_words: "Glow" }, 1)?.template, "bold_statement")
+  })
+
   console.log(`\n${passed} passed`)
 }
 

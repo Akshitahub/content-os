@@ -613,6 +613,7 @@ async function generatePostSlot(
       festive_occasion: caption.festive_occasion, festive_greeting: caption.festive_greeting, festive_line: caption.festive_line,
       review_quote: caption.review_quote, review_author: caption.review_author,
       stat_value: caption.stat_value, stat_line: caption.stat_line,
+      before_text: caption.before_text, after_text: caption.after_text,
     },
   }
 }
