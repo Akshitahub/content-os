@@ -14,7 +14,6 @@ import { DeleteConfirmButton } from "@/components/shared/DeleteConfirmButton"
 import { SlidingTabs } from "@/components/shared/SlidingTabs"
 import type { HookRow, CaptionRow, ReelScriptRow, CarouselRow, AdCopyRow, EmailSequenceRow, ProductDescriptionRow, StoryRow, BlogPostRow } from "@/types/database"
 import type { Json } from "@/types/database"
-import { scoreHook, scoreColor, scoreLabel } from "@/lib/utils/content-score"
 import { cssBackgroundFromColors } from "@/components/shared/ColorWheelPicker"
 import type { StoryExportSlide } from "@/lib/utils/story-export"
 import { downloadCarouselSlidesAsImages, downloadCarouselSlidesAsPdf, exportFrameFields, type CarouselExportSlide } from "@/lib/utils/carousel-export"
@@ -300,15 +299,6 @@ function HookTypeBadge({ type }: { type: string | null }) {
   return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium capitalize ${color}`}>{type.replace(/_/g, " ")}</span>
 }
 
-function ScoreBadge({ text }: { text: string }) {
-  const score = scoreHook(text)
-  return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${scoreColor(score)}`}>
-      {score}/10 · {scoreLabel(score)}
-    </span>
-  )
-}
-
 function PlatformBadge({ platform }: { platform: string | null }) {
   if (!platform) return null
   return <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary capitalize">{platform}</span>
@@ -368,7 +358,6 @@ function HookCard({ hook, brandId }: { hook: HookRow; brandId: string }) {
         <div className="flex items-start justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <HookTypeBadge type={hook.hook_type} />
-            <ScoreBadge text={hook.hook_text} />
           </div>
           <span className="shrink-0 text-xs text-muted-foreground">{new Date(hook.created_at).toLocaleDateString()}</span>
         </div>

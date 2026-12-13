@@ -2,7 +2,6 @@
 
 import { useState, useCallback } from "react"
 import { Copy, Check, MoreHorizontal, Trash2, ExternalLink } from "lucide-react"
-import { scoreHook, scoreColor, scoreLabel } from "@/lib/utils/content-score"
 import { STATUS_COLORS } from "@/lib/design/constants"
 import type { Platform } from "@/types/app"
 
@@ -43,20 +42,6 @@ const TYPE_EMOJI: Record<string, string> = {
   story: "📱",
   reel_script: "🎬",
   ad_copy: "📣",
-}
-
-// ─── Score badge ──────────────────────────────────────────────────────────────
-
-function ScoreBadge({ text }: { text: string }) {
-  const score = scoreHook(text)
-  const color = scoreColor(score)
-  const label = scoreLabel(score)
-  const dot = score >= 8 ? "🟢" : score >= 6 ? "🟡" : score >= 4 ? "🟠" : "🔴"
-  return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${color}`}>
-      {dot} {label} {score}/10
-    </span>
-  )
 }
 
 // ─── Mini visual preview ──────────────────────────────────────────────────────
@@ -102,7 +87,6 @@ export interface PostCardProps {
   date?: string
   status?: string
   brandName?: string
-  showScore?: boolean
   onCopy?: () => void
   onEdit?: () => void
   onUnsave?: () => void
@@ -126,7 +110,6 @@ export function PostCard({
   date,
   status,
   brandName,
-  showScore = true,
   onCopy,
   onEdit,
   onUnsave,
@@ -194,13 +177,6 @@ export function PostCard({
           {content}
         </p>
       </div>
-
-      {/* Score */}
-      {showScore && !isSmall && type === "hook" && (
-        <div className="mt-2">
-          <ScoreBadge text={content} />
-        </div>
-      )}
 
       {/* Action bar */}
       <div className={`mt-3 flex items-center gap-1 border-t pt-2 ${isSmall ? "justify-end" : "justify-between"}`}>

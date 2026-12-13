@@ -11,7 +11,6 @@ import { UsageLimitBanner } from "@/components/generate/UsageLimitBanner"
 import { useGenerateHooks, ApiResponseError } from "@/hooks/useGeneration"
 import { useGenerationStore } from "@/stores/generationStore"
 import { useBrand } from "@/hooks/useBrand"
-import { scoreHook, scoreLabel, scoreColor } from "@/lib/utils/content-score"
 import { HOOK_TYPE_COLORS, TEMPLATE_NAMES } from "@/lib/design/constants"
 import type { PreviewTemplate } from "@/components/shared/PostPreviewCard"
 import type { ProductRow } from "@/types/database"
@@ -39,14 +38,6 @@ const PLATFORMS: { value: Platform; label: string }[] = [
 interface HookGeneratorProps {
   brandId: string
   products: ProductRow[]
-}
-
-function ScoreBadge({ score }: { score: number }) {
-  return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${scoreColor(score)}`}>
-      {score}/10 · {scoreLabel(score)}
-    </span>
-  )
 }
 
 function HookTypeBadge({ type }: { type: string }) {
@@ -144,7 +135,6 @@ export function HookGenerator({ brandId, products }: HookGeneratorProps) {
   }
 
   const focusedHook = hooks[focusedIdx]
-  const focusedScore = focusedHook ? scoreHook(focusedHook.hook_text) : 0
 
   return (
     <div className="space-y-6">
@@ -328,7 +318,6 @@ export function HookGenerator({ brandId, products }: HookGeneratorProps) {
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <HookTypeBadge type={focusedHook.hook_type} />
-                      <ScoreBadge score={focusedScore} />
                       {selectedHook?.hook_text === focusedHook.hook_text && (
                         <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                           <Sparkles className="h-3 w-3" /> Selected
@@ -373,7 +362,6 @@ export function HookGenerator({ brandId, products }: HookGeneratorProps) {
           {/* Compact hook list */}
           <div className="space-y-2">
             {hooks.map((hook, i) => {
-              const score = scoreHook(hook.hook_text)
               const tmpl = ((i % 6) + 1) as PreviewTemplate
               return (
                 <div
@@ -399,7 +387,6 @@ export function HookGenerator({ brandId, products }: HookGeneratorProps) {
                     </div>
                   </div>
                   <div className="shrink-0 flex flex-col items-end gap-2">
-                    <ScoreBadge score={score} />
                     <button
                       onClick={async (e) => {
                         e.stopPropagation()
