@@ -390,9 +390,9 @@ function buildCaptionUserPromptBase(
     pastExamples?: string[]
     includeImagePrompt?: boolean
     availableColorThemes?: { id: string; label: string }[]
-    /** Full Post: listicle_cover / festive_poster / review_card guidance and
+    /** Full Post: listicle_cover / festive_poster / review_card / stat_callout guidance and
      * fields (lib/ai/post-template-rules.ts), offered only when their data exists. */
-    postTemplates?: { rule: string; fields: string; hasOccasion: boolean; hasReview: boolean }
+    postTemplates?: { rule: string; fields: string; hasOccasion: boolean; hasReview: boolean; hasStat?: boolean }
   }
 ): string {
   const brandContext = buildBrandContext(brand, options.product)
@@ -436,7 +436,7 @@ function buildCaptionUserPromptBase(
   // (with its fields) only then, so the model can't pick it otherwise.
   const offerAnnotated = !!options.product?.image_urls?.[0]
   const pt = options.postTemplates
-  const templateIds = availablePostTemplates({ hasProductPhoto: offerAnnotated, hasOccasion: pt?.hasOccasion, hasReview: pt?.hasReview, canCheckList: !!pt }).map((t) => t.id).join(" | ")
+  const templateIds = availablePostTemplates({ hasProductPhoto: offerAnnotated, hasOccasion: pt?.hasOccasion, hasReview: pt?.hasReview, canCheckList: !!pt, hasStat: pt?.hasStat }).map((t) => t.id).join(" | ")
   const annotatedBlock = offerAnnotated ? annotatedFieldsBlock() : ""
   const checklistFieldsBlock = `,\n  "checklist_headline": "ONLY if suggested_template is hard_truth_checklist -- a genuine contrarian/myth-busting hook headline, under 10 words, otherwise omit this field entirely",\n  "checklist_highlighted_phrase": "ONLY if suggested_template is hard_truth_checklist -- a short 2-4 word phrase taken VERBATIM from checklist_headline to visually highlight, otherwise omit this field entirely",\n  "checklist_wrong_items": "ONLY if suggested_template is hard_truth_checklist -- an array of 2-3 short 'wrong way' lines (under 8 words each), otherwise omit this field entirely",\n  "checklist_right_items": "ONLY if suggested_template is hard_truth_checklist -- an array of 2-3 short 'right way' lines, each one the direct fix for the wrong item at the same position, otherwise omit this field entirely",\n  "checklist_closing_line": "ONLY if suggested_template is hard_truth_checklist -- one closing line that reframes the point (not a summary, a sharper final statement), otherwise omit this field entirely"`
   // Emitted first so the plan is decided before any copy (Full Post only).

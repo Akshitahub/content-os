@@ -10,7 +10,7 @@
 // color-theme selector. Layout x color are two independent choices, not
 // preset combos.
 
-export type PostTemplateId = "bold_statement" | "product_focus" | "quote_card" | "minimal" | "blank" | "hard_truth_checklist" | "annotated_product" | "listicle_cover" | "festive_poster" | "review_card"
+export type PostTemplateId = "bold_statement" | "product_focus" | "quote_card" | "minimal" | "blank" | "hard_truth_checklist" | "annotated_product" | "listicle_cover" | "festive_poster" | "review_card" | "stat_callout"
 
 export interface PostTemplateMeta {
   id: PostTemplateId
@@ -24,6 +24,8 @@ export interface PostTemplateMeta {
   requiresReview?: boolean
   /** Only offered to the Full Post caption call, which can list items (checked after: lib/ai/post-template-rules.ts). */
   requiresListCheck?: boolean
+  /** Only offered when the topic, product or brand profile states a real number. */
+  requiresStat?: boolean
 }
 
 export const POST_TEMPLATES: PostTemplateMeta[] = [
@@ -48,15 +50,19 @@ export const POST_TEMPLATES: PostTemplateMeta[] = [
   { id: "listicle_cover", label: "Listicle Cover", description: "The number of tips on a big sticker -- always the real count", requiresListCheck: true },
   { id: "festive_poster", label: "Festive Poster", description: "A greeting poster for a real occasion", requiresOccasion: true },
   { id: "review_card", label: "Review Card", description: "A real customer review, word for word", requiresReview: true },
+  // One huge number and what it means -- the number is always one the
+  // topic, product or brand profile states (lib/ai/post-template-rules.ts).
+  { id: "stat_callout", label: "Stat Callout", description: "One real number, huge, and what it means", requiresStat: true },
 ]
 
 /** The templates a post can use: each data-bound one only when its data exists. */
-export function availablePostTemplates(opts: { hasProductPhoto: boolean; hasOccasion?: boolean; hasReview?: boolean; canCheckList?: boolean }): PostTemplateMeta[] {
+export function availablePostTemplates(opts: { hasProductPhoto: boolean; hasOccasion?: boolean; hasReview?: boolean; canCheckList?: boolean; hasStat?: boolean }): PostTemplateMeta[] {
   return POST_TEMPLATES.filter((t) =>
     (!t.requiresProductPhoto || opts.hasProductPhoto)
     && (!t.requiresOccasion || !!opts.hasOccasion)
     && (!t.requiresReview || !!opts.hasReview)
-    && (!t.requiresListCheck || !!opts.canCheckList))
+    && (!t.requiresListCheck || !!opts.canCheckList)
+    && (!t.requiresStat || !!opts.hasStat))
 }
 
 export const POST_TEMPLATE_IDS = POST_TEMPLATES.map((t) => t.id) as [PostTemplateId, ...PostTemplateId[]]

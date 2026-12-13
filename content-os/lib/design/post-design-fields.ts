@@ -9,7 +9,7 @@ import type { PostTemplateId } from "./post-templates"
  */
 
 /** Templates drawn in the story frame language; blank, hard_truth_checklist and annotated_product keep their own rendering. */
-export const POST_DESIGN_TEMPLATES = ["bold_statement", "product_focus", "quote_card", "minimal", "listicle_cover", "festive_poster", "review_card"] as const
+export const POST_DESIGN_TEMPLATES = ["bold_statement", "product_focus", "quote_card", "minimal", "listicle_cover", "festive_poster", "review_card", "stat_callout"] as const
 export type PostDesignTemplate = (typeof POST_DESIGN_TEMPLATES)[number]
 /** The looks any post can switch between; the data-bound three need their own data. */
 export const POST_DESIGN_LOOKS = ["bold_statement", "product_focus", "quote_card", "minimal"] as const satisfies readonly PostDesignTemplate[]
@@ -33,7 +33,11 @@ export interface PostDesign {
   quote?: string
   /** listicle_cover: the list itself -- drawn under the number, which is its count. */
   items?: string[]
+  /** stat_callout: the real number (checked against the topic / product / brand profile). */
+  stat?: string
 }
+
+const STAT_MAX_CHARS = 14
 
 /** What the render / schedule / re-edit routes accept as a post's design. */
 export const postDesignSchema = z.object({
@@ -45,6 +49,7 @@ export const postDesignSchema = z.object({
   badge: z.string().max(40).optional(),
   items: z.array(z.string().max(120)).max(10).optional(),
   quote: z.string().max(240).optional(),
+  stat: z.string().trim().max(STAT_MAX_CHARS).optional(),
 })
 
 export function isPostDesignTemplate(id: PostTemplateId | string | null | undefined): id is PostDesignTemplate {
@@ -57,11 +62,12 @@ const clampWords = (s: string | null | undefined, max: number) => (s?.trim().mat
 export function clampPostDesign(d: PostDesign): PostDesign {
   return {
     ...d,
-    big_words: clampWords(d.big_words, d.template === "listicle_cover" ? 5 : POST_BIG_WORDS_MAX),
+    big_words: clampWords(d.big_words, d.template === "listicle_cover" ? 5 : d.template === "stat_callout" ? POST_BIG_WORDS_MAX + 1 : POST_BIG_WORDS_MAX),
     script_line: clampWords(d.script_line, POST_SCRIPT_LINE_MAX),
     seed: Math.abs(Math.floor(d.seed)) % 2 ** 30,
     ...(d.badge ? { badge: clampWords(d.badge, 3) } : {}),
     ...(d.quote ? { quote: clampWords(d.quote, 24) } : {}),
+    ...(d.stat ? { stat: d.stat.trim().slice(0, STAT_MAX_CHARS) } : {}),
   }
 }
 
@@ -83,6 +89,8 @@ export interface PostDesignCaptionFields {
   festive_line?: string | null
   review_quote?: string | null
   review_author?: string | null
+  stat_value?: string | null
+  stat_line?: string | null
 }
 
 export function initialPostDesign(template: PostTemplateId | string | null | undefined, fields: PostDesignCaptionFields, seed = Math.floor(Math.random() * 2 ** 30)): PostDesign | null {
@@ -99,6 +107,10 @@ export function initialPostDesign(template: PostTemplateId | string | null | und
   if (template === "review_card" && fields.review_quote?.trim()) {
     return { template, big_words: clampWords(fields.review_quote, POST_BIG_WORDS_MAX), script_line: clampWords(fields.review_author, POST_SCRIPT_LINE_MAX), quote: fields.review_quote.trim(), seed }
   }
+  // The number is the checked one (lib/ai/post-template-rules.ts); the line under it is its meaning.
+  if (template === "stat_callout" && fields.stat_value?.trim() && fields.stat_line?.trim()) {
+    return { template, big_words: clampWords(fields.stat_line, POST_BIG_WORDS_MAX + 1), script_line: clampWords(fields.post_script_line, POST_SCRIPT_LINE_MAX), stat: fields.stat_value.trim().slice(0, STAT_MAX_CHARS), seed }
+  }
   const look = (POST_DESIGN_LOOKS as readonly string[]).includes(template) ? template as PostDesignTemplate : "bold_statement"
   const bigWords = clampWords(fields.post_big_words, POST_BIG_WORDS_MAX) || clampWords(fields.fallbackWords?.find((w) => w?.trim()), POST_BIG_WORDS_MAX)
   if (!bigWords) return null
@@ -107,7 +119,7 @@ export function initialPostDesign(template: PostTemplateId | string | null | und
 
 /** The looks this design can switch between: the four, plus its own data-bound template. */
 export function postDesignLooks(d: PostDesign): PostDesignTemplate[] {
-  const own = d.quote ? "review_card" : d.badge ? (/^\d+$/.test(d.badge) ? "listicle_cover" : "festive_poster") : null
+  const own = d.quote ? "review_card" : d.stat ? "stat_callout" : d.badge ? (/^\d+$/.test(d.badge) ? "listicle_cover" : "festive_poster") : null
   return own ? [...POST_DESIGN_LOOKS, own] : [...POST_DESIGN_LOOKS]
 }
 

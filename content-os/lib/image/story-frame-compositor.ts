@@ -13,7 +13,7 @@ import { frameDisplayFont } from "@/lib/design/carousel-frames"
 import { plainBackgroundColor, resolveSubjectBoxes, type SubjectBox } from "@/lib/image/subject-boxes"
 
 /** Feed post designs (lib/design/post-templates.ts bold_statement / product_focus / quote_card / minimal). */
-export type PostFrame = "post_bold" | "post_product" | "post_quote" | "post_minimal" | "post_listicle" | "post_festive" | "post_review"
+export type PostFrame = "post_bold" | "post_product" | "post_quote" | "post_minimal" | "post_listicle" | "post_festive" | "post_review" | "post_stat"
 /** Carousel middle slides: photo-led and type-led, alternating (lib/ai/carousel-frames.ts). */
 export type SlideFrame = "slide_photo" | "slide_type"
 export type FrameKind = StoryFrame | PostFrame | SlideFrame
@@ -1297,6 +1297,40 @@ function postReviewFrame(ctx: Ctx, s: StoryFrameSlide): string {
   return proofFrame(ctx, { ...s, quote: clean(s.quote) || clean(s.big_words) }) + script
 }
 
+/**
+ * stat_callout: one real number, as big as the width allows, in the brand
+ * colour; what it means as display words under it; the script line as the
+ * takeaway. The number is checked against the topic / product / brand
+ * profile before this is chosen (lib/ai/post-template-rules.ts).
+ */
+function postStatFrame(ctx: Ctx, s: StoryFrameSlide): string {
+  const { cv } = ctx
+  const zone = calmZone(ctx, "top")
+  const ink = inkFor(ctx.stats[zone], ctx.p)
+  // The number is the hero: the brand's main colour when it reads, else its pop.
+  const color = readsOver(ctx.p.accent, ink, ctx.stats[zone], mixHex(ctx.p.deep, ctx.p.accent, 0.3)) ? ctx.p.accent : brandColorOver(ctx.p, ink, ctx.stats[zone]) ?? ink.color
+  const z = zones(cv)[zone]
+  const stat = clean(s.badge)
+  const script = clean(s.script_line)
+  // The region's height shared: two thirds for the number, the rest for its meaning (and the script line).
+  const scriptRoom = script ? 100 : 0
+  const room = cv.w - cv.side * 2 - 20
+  let numSize = Math.round(Math.min(cv.h * (cv.single ? 0.5 : 0.28), (z.y1 - z.y0 - scriptRoom) * 0.74))
+  while (numSize > 100 && measureTextWidth(ctx.f.display, stat, numSize) > room) numSize -= 6
+  const numW = measureTextWidth(ctx.f.display, stat, numSize)
+  const top = z.y0 + 4 - Math.round(numSize * 0.12)
+  const align = cv.align ?? "start"
+  const numX = align === "end" ? cv.w - cv.side - 10 - numW : align === "middle" ? (cv.w - numW) / 2 : cv.side + 10
+  const num = stat ? `<text x="${r1(numX)}" y="${r1(top + numSize * 0.86)}" font-family="${family(ctx.f.displayId)}" font-size="${numSize}" font-weight="700" fill="${color}" filter="url(#${ink.filter})">${esc(stat)}</text>` : ""
+  // The line always smaller than the number, so the number reads first.
+  const lineCv: FrameCanvas = { ...cv, maxHeadline: Math.min(cv.maxHeadline ?? Infinity, Math.round(numSize * 0.32)) }
+  const block = displayBlock(lineCv, ctx.f, clean(s.big_words) || clean(s.text), { y0: top + (stat ? numSize * 0.98 : 0), y1: z.y1 - scriptRoom }, "top", ink, ctx.rnd, 0.2)
+  // The takeaway only where it fits under the line -- never squeezed over it.
+  const scriptY = block.bottom + 92
+  const scriptSvg = script && scriptY <= cv.h - cv.safeBottom - 10 ? scriptBeside(ctx, block, script, 8, scriptY, 72).svg : ""
+  return num + block.svg + scriptSvg
+}
+
 // ─── Carousel middle slides (1080x1350) ─────────────────────────────────────
 
 /** Body text (<= 12 words) as up to 3 short lines in the clean face. */
@@ -1360,6 +1394,7 @@ const DRAW: Record<FrameKind, (ctx: Ctx, s: StoryFrameSlide) => string> = {
   post_listicle: postListicleFrame,
   post_festive: postFestiveFrame,
   post_review: postReviewFrame,
+  post_stat: postStatFrame,
   slide_photo: slidePhotoFrame,
   slide_type: slideTypeFrame,
 }

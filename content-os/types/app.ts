@@ -110,6 +110,13 @@ export type GeneratedCaption = {
   festive_line?: string | null
   review_quote?: string | null
   review_author?: string | null
+  /** stat_callout only -- checked and set by lib/ai/post-template-rules.ts:
+   * stat_value is a number the topic, product or brand profile states
+   * (never the model's own), stat_line what it means, stat_fact the source
+   * line it came from (logged, never drawn). */
+  stat_value?: string | null
+  stat_line?: string | null
+  stat_fact?: string | null
   /** Full Post only (includeImagePrompt): the ONE message the post commits
    * to before any copy. Returned with the caption; not persisted (the
    * captions row has no column for it). */

@@ -81,7 +81,7 @@ function buildPrompts(
           availableColorThemes: options.availableColorThemes,
           lessons: options.lessons,
           postTemplates: options.includeImagePrompt && options.templateContext
-            ? { ...postTemplatePromptBlock(options.templateContext), hasOccasion: !!options.templateContext.occasion, hasReview: options.templateContext.reviews.length > 0 }
+            ? { ...postTemplatePromptBlock(options.templateContext), hasOccasion: !!options.templateContext.occasion, hasReview: options.templateContext.reviews.length > 0, hasStat: options.templateContext.stats.length > 0 }
             : undefined,
         }),
         reasoningEffort: "low",

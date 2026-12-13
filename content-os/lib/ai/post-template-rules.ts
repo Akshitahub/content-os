@@ -1,6 +1,8 @@
 import type { GeneratedCaption } from "@/types/app"
+import type { BrandRow, ProductRow } from "@/types/database"
 import { FESTIVAL_CATALOG } from "@/lib/occasions/festival-catalog"
 import { getFestivalOccasionsInWindow } from "@/lib/occasions/get-upcoming-occasions"
+import { parseBrandBrain } from "@/lib/brand-brain-profile"
 import { topicQuotes } from "./story-frames"
 
 /**
@@ -15,6 +17,9 @@ import { topicQuotes } from "./story-frames"
  *   date is one (lib/occasions); the occasion name is ours, not the model's.
  * - review_card: only for review text the user actually gave (a quote in
  *   the topic), copied word for word; a reviewer's name only if given.
+ * - stat_callout: only when the user's topic, the product or the brand
+ *   profile states a number (statFacts); the number on the image must be
+ *   one of those, and the line under it may carry no other number.
  */
 
 export const LISTICLE_MIN_ITEMS = 3
@@ -24,6 +29,10 @@ const LISTICLE_TITLE_MAX_WORDS = 5
 const FESTIVE_GREETING_MAX_WORDS = 5
 const FESTIVE_LINE_MAX_WORDS = 6
 const REVIEW_MAX_WORDS = 24
+const STAT_VALUE_MAX_CHARS = 14
+const STAT_LINE_MAX_WORDS = 8
+const STAT_FACT_MAX_WORDS = 24
+const MAX_STAT_FACTS = 8
 const FALLBACK = "bold_statement" as const
 
 export interface PostTemplateContext {
@@ -33,12 +42,70 @@ export interface PostTemplateContext {
   occasion: string | null
   /** Real review text the user gave (quotes in the topic); empty = no review card. */
   reviews: string[]
+  /** Short lines stating a real number (statFacts); empty = no stat callout. */
+  stats: string[]
+}
+
+/** Where a stat callout's number may come from -- never the model. */
+export interface StatSources {
+  brand?: Pick<BrandRow, "description" | "positioning" | "brand_brain"> | null
+  product?: Pick<ProductRow, "name" | "description" | "key_benefits" | "ingredients" | "price" | "currency"> | null
+  /** The topic counts only when the user typed it -- an Autopilot slot's brief is model-written. */
+  topicFromUser?: boolean
 }
 
 const wordsOf = (s: string | null | undefined) => (s?.trim().match(/\S+/g) ?? [])
 const clampWords = (s: string | null | undefined, max: number) => wordsOf(s).slice(0, max).join(" ").replace(/[,;:\-–—]+$/, "")
 const normalize = (s: string) => s.toLowerCase().replace(/[“”"'‘’.,!?;:()\-–—]/g, " ").replace(/\s+/g, " ").trim()
 const numbersIn = (s: string) => s.match(/\d+(?:[.,]\d+)?/g) ?? []
+/** "50,000" and "50000" are the same number. */
+const sameNumber = (n: string) => n.replace(/,/g, "")
+/** A phone / account number: 8+ digits in one run, spaces, dashes, dots or brackets between them allowed. */
+const looksLikeContactNumber = (s: string) => (s.match(/\+?\d[\d\s().-]{5,}\d/g) ?? []).some((run) => run.replace(/\D/g, "").length >= 8)
+
+const CURRENCY_SYMBOL: Record<string, string> = { INR: "₹", USD: "$", EUR: "€", GBP: "£" }
+
+/** A source text cut into short statements: lines, list items, sentences. */
+function statements(text: string | null | undefined): string[] {
+  return (text ?? "")
+    .split(/\n|;|•|(?<=[.!?])\s+(?=[A-Z0-9₹$])/)
+    .map((s) => s.replace(/\s+/g, " ").trim().replace(/^[-*]\s*/, ""))
+    .filter(Boolean)
+}
+
+/**
+ * The real numbers a stat callout may use: short statements from the
+ * user's own topic, the product (name, description, benefits,
+ * ingredients, price) and the brand profile (description, positioning,
+ * differentiators, verified claims) that contain a number. A phone number
+ * or other long digit run is left out; so is the critic's "make it better"
+ * fix appended to a regeneration's topic (model-written). Never throws.
+ */
+export function statFacts(topic: string | null | undefined, sources: StatSources = {}): string[] {
+  const { brand, product } = sources
+  const brain = brand ? parseBrandBrain(brand.brand_brain) : null
+  const userTopic = sources.topicFromUser
+    ? (topic ?? "").split("\n").filter((l) => !/^make it better than the last version:/i.test(l.trim())).join("\n")
+    : ""
+  const texts = [
+    userTopic,
+    product?.name, product?.description, ...(product?.key_benefits ?? []), product?.ingredients,
+    brand?.description, brand?.positioning,
+    ...(brain?.facts?.differentiators ?? []),
+    ...(brain?.facts?.verified_claims ?? []).map((c) => c.claim),
+  ]
+  const lines = texts.flatMap(statements)
+  if (product?.name && typeof product.price === "number" && product.price > 0) {
+    const symbol = CURRENCY_SYMBOL[product.currency?.toUpperCase() ?? ""] ?? `${product.currency ?? ""} `
+    lines.push(`${product.name} costs ${symbol}${Number.isInteger(product.price) ? product.price : product.price.toFixed(2)}`)
+  }
+  const seen = new Set<string>()
+  return lines
+    .filter((l) => numbersIn(l).length > 0 && !looksLikeContactNumber(l))
+    .map((l) => clampWords(l, STAT_FACT_MAX_WORDS))
+    .filter((l) => !seen.has(normalize(l)) && !!seen.add(normalize(l)))
+    .slice(0, MAX_STAT_FACTS)
+}
 
 /** The catalog occasion the text names (its name or an API name variant), whole words only. */
 export function occasionNamedIn(text: string): string | null {
@@ -57,7 +124,7 @@ export function occasionNamedIn(text: string): string | null {
  * out -- an occasion on that day or the next counts; without one only the
  * topic can name an occasion. Never throws.
  */
-export async function postTemplateContext(topic: string | null | undefined, postDate?: string | null): Promise<PostTemplateContext> {
+export async function postTemplateContext(topic: string | null | undefined, postDate?: string | null, statSources?: StatSources): Promise<PostTemplateContext> {
   const t = topic?.trim() ?? ""
   let occasion = occasionNamedIn(t)
   if (!occasion && postDate && /^\d{4}-\d{2}-\d{2}$/.test(postDate)) {
@@ -68,7 +135,7 @@ export async function postTemplateContext(topic: string | null | undefined, post
       console.error("[post-template-rules] couldn't read the occasion dates (no festive poster):", err instanceof Error ? err.message : err)
     }
   }
-  return { topic: t, occasion, reviews: topicQuotes(t).filter((q) => wordsOf(q).length <= REVIEW_MAX_WORDS) }
+  return { topic: t, occasion, reviews: topicQuotes(t).filter((q) => wordsOf(q).length <= REVIEW_MAX_WORDS), stats: statFacts(t, statSources) }
 }
 
 /** The extra suggested_template guidance + fields for the caption prompt. */
@@ -77,12 +144,14 @@ export function postTemplatePromptBlock(ctx: PostTemplateContext): { rule: strin
     ` Pick listicle_cover ONLY when the caption genuinely lists ${LISTICLE_MIN_ITEMS}-${LISTICLE_MAX_ITEMS} separate tips, ways or items (one per line) -- the image shows how many there are.`,
     ctx.occasion ? ` Pick festive_poster when this post is about ${ctx.occasion} -- a greeting poster for the occasion.` : "",
     ctx.reviews.length ? " Pick review_card when the post is built around the customer review quoted in the topic -- the image shows that review word for word." : "",
+    ctx.stats.length ? ` Pick stat_callout ONLY when one of these REAL NUMBERS is this post's point -- the image shows that one number huge with a short line under it: ${ctx.stats.map((f) => f.replace(/"/g, "'")).join(" | ")}. Never pick it for a number not stated there.` : "",
   ].join("")
   const fields = [
     `,\n  "listicle_title": "ONLY if suggested_template is listicle_cover -- what the list is, max ${LISTICLE_TITLE_MAX_WORDS} words, WITHOUT the number (e.g. ways to style chinos), otherwise omit"`,
     `,\n  "listicle_items": "ONLY if suggested_template is listicle_cover -- an array of the caption's own list items, each under ${LISTICLE_ITEM_MAX_WORDS + 1} words, copied from caption_text, otherwise omit"`,
     ctx.occasion ? `,\n  "festive_greeting": "ONLY if suggested_template is festive_poster -- the greeting for ${ctx.occasion}, max ${FESTIVE_GREETING_MAX_WORDS} words (e.g. Happy ${ctx.occasion}), no numbers, otherwise omit",\n  "festive_line": "ONLY if suggested_template is festive_poster -- a short handwritten wish from the brand, max ${FESTIVE_LINE_MAX_WORDS} words, no offers or numbers unless the topic gives them, otherwise omit"` : "",
     ctx.reviews.length ? `,\n  "review_quote": "ONLY if suggested_template is review_card -- the customer review from the topic, copied WORD FOR WORD (max ${REVIEW_MAX_WORDS} words), never invented or reworded, otherwise omit",\n  "review_author": "ONLY if suggested_template is review_card and the topic names the reviewer -- their name exactly as given, otherwise null"` : "",
+    ctx.stats.length ? `,\n  "stat_value": "ONLY if suggested_template is stat_callout -- the number copied from one of the REAL NUMBERS with its unit, max ${STAT_VALUE_MAX_CHARS} characters (e.g. 12-hour, 4.8/5, ₹499, 50,000+), never rounded, changed or invented, otherwise omit",\n  "stat_line": "ONLY if suggested_template is stat_callout -- what that number means for the reader, max ${STAT_LINE_MAX_WORDS} words, no other numbers, otherwise omit"` : "",
   ].join("")
   return { rule, fields }
 }
@@ -105,6 +174,9 @@ function strip(c: GeneratedCaption): GeneratedCaption {
   delete rest.festive_line
   delete rest.review_quote
   delete rest.review_author
+  delete rest.stat_value
+  delete rest.stat_line
+  delete rest.stat_fact
   return rest
 }
 
@@ -113,11 +185,28 @@ const fallback = (c: GeneratedCaption, why: string): GeneratedCaption => {
   return { ...strip(c), suggested_template: FALLBACK }
 }
 
-/** Final say on the three templates: requirement checked, fields cleaned, the number / occasion set here. */
+const DATA_BOUND = ["listicle_cover", "festive_poster", "review_card", "stat_callout"] as const
+
+/** Final say on the data-bound templates: requirement checked, fields cleaned, the number / occasion set here. */
 export function finishPostTemplates(c: GeneratedCaption, ctx: PostTemplateContext | undefined): GeneratedCaption {
   const template = c.suggested_template
-  if (template !== "listicle_cover" && template !== "festive_poster" && template !== "review_card") return strip(c)
+  if (!(DATA_BOUND as readonly string[]).includes(template ?? "")) return strip(c)
   if (!ctx) return fallback(c, "no template context")
+
+  if (template === "stat_callout") {
+    const value = c.stat_value?.trim().replace(/\s+/g, " ") ?? ""
+    const nums = numbersIn(value).map(sameNumber)
+    if (nums.length === 0 || nums.length > 2) return fallback(c, `stat_value "${value}" isn't one number`)
+    if (value.length > STAT_VALUE_MAX_CHARS || wordsOf(value).length > 3) return fallback(c, `stat_value "${value}" is too long`)
+    // Every number in it from ONE real statement -- "4.8/5" from "rated 4.8/5", never stitched together.
+    const fact = (ctx.stats ?? []).find((f) => nums.every((n) => numbersIn(f).map(sameNumber).includes(n)))
+    if (!fact) return fallback(c, `${value} isn't a number the topic, product or brand profile states`)
+    const line = clampWords(c.stat_line, STAT_LINE_MAX_WORDS)
+    if (!line) return fallback(c, "no line under the number")
+    const real = new Set((ctx.stats ?? []).flatMap((f) => numbersIn(f).map(sameNumber)))
+    if (numbersIn(line).some((n) => !real.has(sameNumber(n)))) return fallback(c, `stat_line "${line}" carries a number nobody stated`)
+    return { ...strip(c), suggested_template: template, stat_value: value, stat_line: line, stat_fact: fact }
+  }
 
   if (template === "listicle_cover") {
     const seen = new Set<string>()

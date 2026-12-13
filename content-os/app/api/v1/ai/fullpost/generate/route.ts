@@ -150,6 +150,8 @@ async function handlePost(request: Request, timer: GenerationTimer) {
           hookLessons,
           // Today (IST): a festive poster may follow an occasion on it.
           postDate: getISTDateString(),
+          // The user typed this topic -- its numbers may go on a stat callout.
+          topicFromUser: true,
         }),
         createPostImageSession(user.id),
       ]), remainingMs(), "fullpost caption"))

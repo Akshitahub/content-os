@@ -39,6 +39,9 @@ export interface PostCopyOptions {
   hookTypes?: HookType[]
   /** The day the post goes out (YYYY-MM-DD) -- a festive poster may follow an occasion on it. */
   postDate?: string | null
+  /** additionalContext is the user's own words (Full Post) -- its numbers may go on a
+   * stat callout. False/absent for model-written briefs (Autopilot, the daily draft). */
+  topicFromUser?: boolean
   /** Called as soon as each billed call completes (or fails with usage), so
    * a caller's tracking never loses one call's usage to the other's failure. */
   onUsage?: (step: PostCopyStep, usage: TextUsage | undefined, costUsd: number | null) => void
@@ -63,8 +66,8 @@ export function hookFromCaptionFirstLine(captionText: string): string {
 export async function generatePostCopy(brand: BrandRow, opts: PostCopyOptions): Promise<PostCopyResult> {
   // 1. The caption and its plan.
   let caption: Awaited<ReturnType<typeof generateContent>>
-  // What listicle_cover / festive_poster / review_card may use (never throws).
-  const templateContext = await postTemplateContext(opts.additionalContext, opts.postDate)
+  // What listicle_cover / festive_poster / review_card / stat_callout may use (never throws).
+  const templateContext = await postTemplateContext(opts.additionalContext, opts.postDate, { brand, product: opts.product, topicFromUser: opts.topicFromUser })
   try {
     // Off the user's topic after the gate's repair -> one regeneration, then OffTopicError.
     caption = await onTopicOrRegenerate(opts.additionalContext, () => generateContent(brand, "social_post", {

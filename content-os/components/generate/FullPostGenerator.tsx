@@ -310,6 +310,7 @@ export function FullPostGenerator({ brandId, products }: Props) {
             listicle_title: caption.listicle_title, listicle_count: caption.listicle_count, listicle_items: caption.listicle_items,
             festive_occasion: caption.festive_occasion, festive_greeting: caption.festive_greeting, festive_line: caption.festive_line,
             review_quote: caption.review_quote, review_author: caption.review_author,
+            stat_value: caption.stat_value, stat_line: caption.stat_line,
           })
           const finalDesign = design ? { ...design, aspect: aspectRatio } : null
           setPostDesign(finalDesign)
@@ -1613,6 +1614,7 @@ const POST_DESIGN_LABEL: Record<PostDesign["template"], string> = {
   listicle_cover: "Listicle",
   festive_poster: "Festive",
   review_card: "Review",
+  stat_callout: "Stat",
 }
 
 /** The designed post's words and look -- every change re-renders on the server, no credits. */
@@ -1628,7 +1630,7 @@ function PostDesignFields({ design, onChange, error }: { design: PostDesign; onC
           value={design.big_words}
           onChange={(e) => onChange({ ...design, big_words: e.target.value })}
           maxLength={80}
-          placeholder={design.template === "listicle_cover" ? `The list (the ${design.badge} is the real count)` : "Big words (1-4)"}
+          placeholder={design.template === "listicle_cover" ? `The list (the ${design.badge} is the real count)` : design.template === "stat_callout" ? `What ${design.stat} means (the number is from your data)` : "Big words (1-4)"}
           className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-1 focus:ring-ring"
         />
       )}
@@ -1704,7 +1706,7 @@ function CandidateSwitcher({ candidates, onPick }: { candidates: { list: PostCan
 
 const TEMPLATE_LOOK_LABEL: Partial<Record<PostDesign["template"], string>> = {
   bold_statement: "Bold", product_focus: "Product", quote_card: "Quote", minimal: "Minimal",
-  listicle_cover: "List", festive_poster: "Festive", review_card: "Review",
+  listicle_cover: "List", festive_poster: "Festive", review_card: "Review", stat_callout: "Stat",
 }
 
 /** One finished post of this session: what's on screen, and its critic score once known. */

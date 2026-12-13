@@ -25,6 +25,7 @@ const FRAME_FOR: Record<(typeof POST_DESIGN_TEMPLATES)[number], PostFrame> = {
   listicle_cover: "post_listicle",
   festive_poster: "post_festive",
   review_card: "post_review",
+  stat_callout: "post_stat",
 }
 
 const SQUARE_CANVAS: FrameCanvas = { w: 1080, h: 1080, safeTop: 80, safeBottom: 80, side: 72 }
@@ -44,10 +45,11 @@ export async function renderPostDesign(
 ): Promise<Buffer> {
   const d = clampPostDesign(design)
   return renderFrame({
-    frame: FRAME_FOR[d.template],
+    // No checked number, no stat frame: the bold look with the same words.
+    frame: d.template === "stat_callout" && !d.stat ? "post_bold" : FRAME_FOR[d.template],
     big_words: d.big_words,
     script_line: d.script_line,
-    badge: d.badge ?? null,
+    badge: (d.template === "stat_callout" ? d.stat : d.badge) ?? null,
     quote: d.quote ?? null,
     seed: d.seed,
     callouts: d.items ?? null,
