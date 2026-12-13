@@ -902,6 +902,9 @@ export function CarouselBuilder({ brandId }: { brandId: string }) {
   const [error, setError] = useState("")
   const [apiError, setApiError] = useState<unknown>(null)
   const [carousel, setCarousel] = useState<GeneratedCarousel | null>(null)
+  // How this carousel compares with the brand's own rated ones (the
+  // generate route's pattern_note) -- null when there isn't enough history.
+  const [patternNote, setPatternNote] = useState<string | null>(null)
 
   // Navigation
   const [activeSlide, setActiveSlide] = useState(0)
@@ -1164,6 +1167,7 @@ export function CarouselBuilder({ brandId }: { brandId: string }) {
     setApiError(null)
     setShowStaleCue(false)
     setCarousel(null)
+    setPatternNote(null)
     setActiveSlide(0)
     setImagesGenerating(false)
     bgRunRef.current++
@@ -1174,13 +1178,15 @@ export function CarouselBuilder({ brandId }: { brandId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ brandId, topic: topic.trim(), slideCount, platform: "instagram", vibe: isCustomColorMode ? undefined : vibe, ...(improveFix ? { improve: improveFix } : {}) }),
       })
-      const json = await readJsonResponse(res) as { data?: GeneratedCarousel; error?: { code?: string; message?: string } }
+      const json = await readJsonResponse(res) as { data?: GeneratedCarousel & { pattern_note?: string | null }; error?: { code?: string; message?: string } }
       if (!res.ok || !json.data) {
         if (isApiError(json)) throw new ApiResponseError(json.error.code, json.error.message)
         throw new Error(json.error?.message ?? "Generation failed")
       }
-      const merged = withCtaSlideMerged(json.data)
+      const { pattern_note: note, ...generated } = json.data
+      const merged = withCtaSlideMerged(generated)
       setCarousel(merged)
+      setPatternNote(note ?? null)
       // Already persisted -- the generate route's own insert wrote these
       // exact slides -- so the autosave effect below doesn't immediately
       // re-PUT the same data the instant this render commits.
@@ -1582,6 +1588,10 @@ export function CarouselBuilder({ brandId }: { brandId: string }) {
               </div>
 
               {/* The critic, on the cover as rendered plus the caption it posts with. */}
+              {patternNote && (
+                <p className="rounded-md bg-violet-50 px-2.5 py-1.5 text-xs text-violet-700 dark:bg-violet-950/40 dark:text-violet-200">{patternNote}</p>
+              )}
+
               {currentSlide && allSlides[0]?.frame && (
                 <CriticPanel
                   brandId={brandId}

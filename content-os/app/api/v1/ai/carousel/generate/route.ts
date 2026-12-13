@@ -22,6 +22,7 @@ import { artDirectionForRequest } from "@/lib/ai/art-direction"
 import { onTopicOrRegenerate } from "@/lib/ai/quality-gate"
 import { generationErrorMessage, regenerateIfShort } from "@/lib/ai/generation-retry"
 import { enforceRateLimits } from "@/lib/security/rate-limit"
+import { buildContentPatternNote, carouselPatternText, patternNoteBudget } from "@/lib/ai/content-pattern-note"
 
 const schema = z.object({
   brandId: z.string().uuid(),
@@ -155,6 +156,14 @@ async function handlePost(request: Request, timer: GenerationTimer) {
     // content-matched layouts -- shared with Autopilot (lib/ai/carousel-postprocess.ts).
     const realHandle = brand.instagram_handle ? `@${brand.instagram_handle}` : undefined
     const finished = finishGeneratedCarousel(d, brand, { vibe, realHandle })
+    // How this compares with the brand's own rated carousels (fail-soft,
+    // never throws) -- started now so it runs alongside the photo
+    // assignment and save below, awaited just before the response.
+    const patternNotePromise = buildContentPatternNote(
+      supabase, brandId, "carousel",
+      carouselPatternText({ title: finished.title, cover_hook: finished.coverHook, slides: finished.slides }),
+      patternNoteBudget(deadlineAt),
+    )
     // Real brand photos first on the photo-led slides, when one fits -- no
     // repeats in the carousel; the builder generates only what's left.
     const mergedSlides = await assignCarouselBrandPhotos(await createAdminClient(), brand, finished.slides, { label: "carousel" })
@@ -208,7 +217,8 @@ async function handlePost(request: Request, timer: GenerationTimer) {
     // the client renders and what's in the database consistent from the
     // very first response.
     await recordOutcome(true)
-    return NextResponse.json({ data: { ...d, title: cleanTitle, cover_hook: cleanCoverHook, slides: mergedSlides, hashtags: finished.hashtags, id: carouselId } }, { status: 200 })
+    const patternNote = await patternNotePromise
+    return NextResponse.json({ data: { ...d, title: cleanTitle, cover_hook: cleanCoverHook, slides: mergedSlides, hashtags: finished.hashtags, id: carouselId, pattern_note: patternNote } }, { status: 200 })
   } catch (err) {
     console.error("[ai/carousel/generate] error:", err)
     await recordOutcome(false, err instanceof Error ? err.message : "Unknown error", err instanceof UsageCarryingError ? err : undefined)

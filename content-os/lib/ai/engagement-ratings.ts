@@ -6,9 +6,29 @@ interface RatableCaption {
   user_rating: number
 }
 
+/** A saved, rated content row reduced to the text the pattern note compares. */
+export interface RatableItem {
+  id: string
+  text: string
+  user_rating: number
+}
+
+/** The calendar_entries column linking a published post back to its source row. */
+export type EngagementLinkColumn = "caption_id" | "carousel_id" | "story_id" | "ad_copy_id"
+
+/** Captions' wrapper around resolveEngagementRatings -- see its comment. */
+export async function resolveCaptionEngagementRatings(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  captions: RatableCaption[]
+): Promise<RatedItem[]> {
+  return resolveEngagementRatings(supabase, captions.map((c) => ({ id: c.id, text: c.caption_text, user_rating: c.user_rating })), "caption_id")
+}
+
 /**
- * Blends each caption's real Instagram engagement (content_engagement,
- * reached via calendar_entries.caption_id -- see supabase/migrations/
+ * Blends each item's real Instagram engagement (content_engagement,
+ * reached via calendar_entries.<linkColumn>: caption_id, carousel_id,
+ * story_id or ad_copy_id -- see supabase/migrations/
  * 052_calendar_entries_content_links.sql and lib/social/engagement-sync.ts's
  * own reachability notes) into the manual 1-5 user_rating buildPatternNote
  * expects, for whichever of these captions actually published and has
@@ -37,22 +57,24 @@ interface RatableCaption {
  * guess made before anyone saw the post; a synced engagement number is
  * what actually happened.
  */
-export async function resolveCaptionEngagementRatings(
+export async function resolveEngagementRatings(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   supabase: any,
-  captions: RatableCaption[]
+  items: RatableItem[],
+  linkColumn: EngagementLinkColumn
 ): Promise<RatedItem[]> {
-  const fallback = (): RatedItem[] => captions.map((c) => ({ text: c.caption_text, rating: c.user_rating }))
-  if (captions.length === 0) return []
+  const fallback = (): RatedItem[] => items.map((c) => ({ text: c.text, rating: c.user_rating }))
+  if (items.length === 0) return []
 
   try {
-    const captionIds = captions.map((c) => c.id)
-    const { data: entries } = await supabase
+    const itemIds = items.map((c) => c.id)
+    const { data: linkedEntries } = await supabase
       .from("calendar_entries")
-      .select("id, caption_id")
-      .in("caption_id", captionIds) as { data: { id: string; caption_id: string | null }[] | null }
+      .select(`id, ${linkColumn}`)
+      .in(linkColumn, itemIds) as { data: Record<string, string | null>[] | null }
+    const entries = (linkedEntries ?? []).map((e) => ({ id: e.id as string, source_id: e[linkColumn] ?? null }))
 
-    const entryIds = (entries ?? []).map((e) => e.id)
+    const entryIds = entries.map((e) => e.id)
     if (entryIds.length === 0) return fallback()
 
     const { data: engagementRows } = await supabase
@@ -64,27 +86,27 @@ export async function resolveCaptionEngagementRatings(
 
     const scoreByEntryId = new Map(engagementRows.map((r) => [r.calendar_entry_id, r.engagement_score]))
 
-    // Most recent calendar entry per caption_id -- the column isn't
-    // guaranteed unique, though one entry per caption is the common case.
-    const entryIdByCaptionId = new Map<string, string>()
-    for (const e of entries ?? []) {
-      if (e.caption_id && !entryIdByCaptionId.has(e.caption_id)) entryIdByCaptionId.set(e.caption_id, e.id)
+    // One calendar entry per source row -- the column isn't guaranteed
+    // unique, though one entry per item is the common case.
+    const entryIdBySourceId = new Map<string, string>()
+    for (const e of entries) {
+      if (e.source_id && !entryIdBySourceId.has(e.source_id)) entryIdBySourceId.set(e.source_id, e.id)
     }
 
-    const scoreByCaptionId = new Map<string, number>()
-    for (const c of captions) {
-      const entryId = entryIdByCaptionId.get(c.id)
+    const scoreBySourceId = new Map<string, number>()
+    for (const c of items) {
+      const entryId = entryIdBySourceId.get(c.id)
       const score = entryId !== undefined ? scoreByEntryId.get(entryId) : undefined
-      if (score !== undefined) scoreByCaptionId.set(c.id, score)
+      if (score !== undefined) scoreBySourceId.set(c.id, score)
     }
 
-    if (scoreByCaptionId.size === 0) return fallback()
+    if (scoreBySourceId.size === 0) return fallback()
 
-    // Ranked only among captions that actually have real engagement data --
+    // Ranked only among items that actually have real engagement data --
     // mixing in never-published/never-synced siblings (score undefined)
     // would dilute the ranking with entries that aren't a real result at
     // all, rather than a genuinely low one.
-    const sortedScores = Array.from(scoreByCaptionId.values()).sort((a, b) => a - b)
+    const sortedScores = Array.from(scoreBySourceId.values()).sort((a, b) => a - b)
 
     const percentileToRating = (score: number): number => {
       // A single data point has nothing to rank against -- treat it as the
@@ -95,12 +117,12 @@ export async function resolveCaptionEngagementRatings(
       return Math.round((1 + percentile * 4) * 10) / 10
     }
 
-    return captions.map((c) => {
-      const score = scoreByCaptionId.get(c.id)
-      return { text: c.caption_text, rating: score !== undefined ? percentileToRating(score) : c.user_rating }
+    return items.map((c) => {
+      const score = scoreBySourceId.get(c.id)
+      return { text: c.text, rating: score !== undefined ? percentileToRating(score) : c.user_rating }
     })
   } catch (err) {
-    console.error("[engagement-ratings] resolveCaptionEngagementRatings failed (non-fatal):", err)
+    console.error(`[engagement-ratings] resolveEngagementRatings(${linkColumn}) failed (non-fatal):`, err)
     return fallback()
   }
 }
