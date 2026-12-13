@@ -1,6 +1,7 @@
 import { candidSceneDirection, isCatalogueShot } from "@/lib/ai/catalogue-photos"
 import { NextResponse } from "next/server"
 import { noteGenerationBrand } from "@/lib/ai/provider-fallback"
+import { buildContentPatternNote, patternNoteBudget, storyPatternText } from "@/lib/ai/content-pattern-note"
 import { createClient } from "@/lib/supabase/server"
 import { buildError, ErrorCodes } from "@/types/api"
 import { MODELS, classifyOpenAIError } from "@/lib/ai/models"
@@ -499,6 +500,15 @@ async function handlePost(request: Request, timer: GenerationTimer) {
       d.caption = { ...caption, caption_text: sanitizeStoryText(caption.caption_text), hashtags: normalizeHashtags(caption.hashtags) }
     }
 
+    // How this sequence compares with the brand's own rated stories
+    // (fail-soft, never throws) -- started now that the frame text is
+    // final, so it runs alongside photo assignment and the save below.
+    const patternNotePromise = buildContentPatternNote(
+      supabase, brandId, "story",
+      storyPatternText({ topic, frames: d.stories }),
+      patternNoteBudget(deadlineAt),
+    )
+
     // Real photos first: every frame gets one of the brand's own photos
     // (the product's first), never the same photo twice in the sequence --
     // assigned here, in one pick, so frames generated in parallel can't
@@ -536,7 +546,8 @@ async function handlePost(request: Request, timer: GenerationTimer) {
     recordContentEvent(supabase, { userId: user.id, brandId, contentType: "story", contentId: storyRowId, event: "generated", meta: { model: gen.model, cost_usd: gen.costUsd, ...gateEventMeta(gen.gate), ...(textOverflow.length ? { text_overflow: true, text_overflow_slides: textOverflow.map((i) => i + 1) } : {}) } })
 
     await recordOutcome(true)
-    return NextResponse.json({ data: { ...d, id: storyRowId } }, { status: 200 })
+    const patternNote = await patternNotePromise
+    return NextResponse.json({ data: { ...d, id: storyRowId, pattern_note: patternNote } }, { status: 200 })
   } catch (err) {
     console.error("[ai/stories/generate] error:", err)
     if (err instanceof OffTopicError || err instanceof ShortGenerationError) gen = { raw: "", model: MODELS.creative, usage: err.usage, costUsd: err.costUsd }

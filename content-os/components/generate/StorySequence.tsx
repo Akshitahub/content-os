@@ -1060,6 +1060,9 @@ export function StorySequence({ brandId }: { brandId: string }) {
   // below, so lifted into state instead of staying a local `const` inside
   // generate() the way it was before this fix.
   const [storyRowId, setStoryRowId] = useState<string | null>(null)
+  // How this sequence compares with the brand's own rated stories (the
+  // generate route's pattern_note) -- null when there isn't enough history.
+  const [patternNote, setPatternNote] = useState<string | null>(null)
   const lastPersistedStoriesRef = useRef<string | null>(null)
   const [autosaveStatus, setAutosaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle")
 
@@ -1286,6 +1289,7 @@ export function StorySequence({ brandId }: { brandId: string }) {
     setStoryCaption(null)
     setShowCaptionEditor(false)
     setStoryRowId(null)
+    setPatternNote(null)
     setImagesGenerating(false)
     setBgProgress(null)
     setBodyBgWarning(null)
@@ -1308,7 +1312,7 @@ export function StorySequence({ brandId }: { brandId: string }) {
           ...(improveFix ? { improve: improveFix } : {}),
         }),
       })
-      const json = await readJsonResponse(res) as { data?: { id?: string | null; stories: StorySlide[]; caption?: StoryCaption; story_plan?: StoryPlan }; error?: { code?: string; message?: string } }
+      const json = await readJsonResponse(res) as { data?: { id?: string | null; stories: StorySlide[]; caption?: StoryCaption; story_plan?: StoryPlan; pattern_note?: string | null }; error?: { code?: string; message?: string } }
       if (!res.ok || !json.data?.stories) {
         if (isApiError(json)) throw new ApiResponseError(json.error.code, json.error.message)
         throw new Error(json.error?.message ?? "Generation failed")
@@ -1319,6 +1323,7 @@ export function StorySequence({ brandId }: { brandId: string }) {
       const rowId = json.data.id ?? null
       setStories(savedStories)
       setStoryRowId(rowId)
+      setPatternNote(json.data.pattern_note ?? null)
       // Already persisted -- the generate route's own insert wrote these
       // exact stories -- so the autosave effect above doesn't immediately
       // re-PUT the same data the instant this render commits.
@@ -1816,6 +1821,10 @@ export function StorySequence({ brandId }: { brandId: string }) {
                     <p className="text-xs text-primary">{storyCaption.hashtags.map((h) => `#${h.replace(/^#/, "")}`).join(" ")}</p>
                   )}
                 </div>
+              )}
+
+              {patternNote && (
+                <p className="rounded-md bg-violet-50 px-2.5 py-1.5 text-xs text-violet-700 dark:bg-violet-950/40 dark:text-violet-200">{patternNote}</p>
               )}
 
               {/* The critic, on the opening frame as rendered plus the caption. */}
