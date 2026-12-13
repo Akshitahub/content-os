@@ -18,8 +18,8 @@ import { PromptWriterField } from "@/components/generate/PromptWriterField"
 import type { ProductRow } from "@/types/database"
 import type { AdVariant } from "@/types/app"
 import { readJsonResponse } from "@/lib/utils/read-json-response"
-import { PREVIEW_FONT_FAMILY } from "@/lib/design/preview-fonts"
-import type { FontId } from "@/lib/design/fonts"
+import { PREVIEW_FONT_CLASS, PREVIEW_FONT_FAMILY } from "@/lib/design/preview-fonts"
+import { FONT_FAMILY_NAME, resolveFonts, type FontId } from "@/lib/design/fonts"
 import { TEXT_STYLE_PALETTE, backingRgba, scrimRgba, type TextStyle } from "@/lib/design/text-style"
 import { singleImagePlan, type TextLayoutFields, type TextLayoutId } from "@/lib/design/text-layouts"
 import { drawLayoutPrims } from "@/lib/design/text-layout-render"
@@ -247,6 +247,62 @@ function drawHandle(ctx: CanvasRenderingContext2D, handle: string, w: number, h:
   ctx.fillText(handle, w * 0.06, h - (h * 0.06))
 }
 
+// ─── Font picker ───────────────────────────────────────────────────────────
+
+/**
+ * Heading + body typeface for the ad's text, from the curated FontId list.
+ * `value` starts as the model's typography choice; undefined (no
+ * typography came back) highlights nothing, and the other role then
+ * defaults to Inter -- what compositeAd's layout path already draws.
+ * Each name is set in its own face so the choice is visible before picking.
+ */
+function AdFontPicker({ value, busy, onChange }: {
+  value: { heading: FontId; body: FontId } | undefined
+  busy: boolean
+  onChange: (fonts: { heading: FontId; body: FontId }) => void
+}) {
+  const rows: { role: "heading" | "body"; label: string }[] = [
+    { role: "heading", label: "Heading font" },
+    { role: "body", label: "Body font" },
+  ]
+  return (
+    <div className="space-y-2" aria-busy={busy}>
+      {rows.map(({ role, label }) => (
+        <div key={role} className="space-y-1">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] font-medium text-muted-foreground">{label}</span>
+            {busy && role === "heading" && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" aria-label="Redrawing" />}
+          </div>
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={label}>
+            {resolveFonts().map((font) => {
+              const selected = value?.[role] === font.id
+              return (
+                <button
+                  key={font.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  title={font.label}
+                  disabled={busy}
+                  onClick={() => onChange({
+                    heading: role === "heading" ? font.id : value?.heading ?? "inter",
+                    body: role === "body" ? font.id : value?.body ?? "inter",
+                  })}
+                  className={`rounded-full border px-2.5 py-1 text-xs transition-colors disabled:opacity-60 ${PREVIEW_FONT_CLASS[font.id]} ${
+                    selected ? "border-violet-500 bg-violet-50 text-violet-700" : "border-border text-muted-foreground hover:border-violet-300"
+                  }`}
+                >
+                  {FONT_FAMILY_NAME[font.id]}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 // ─── Step indicator ────────────────────────────────────────────────────────
 
 function StepDot({ n, current }: { n: number; current: number }) {
@@ -362,6 +418,29 @@ export function AdMaker({ brandId, products }: AdMakerProps) {
     const [image] = await compositeAd([variations[index]!], [src.texts[index] ?? ""], src.showText, src.textPosition, src.textColor, src.format, src.brandName, src.handle, src.fonts, src.extras)
     if (image) setResults((prev) => prev.map((r, i) => (i === index ? image : r)))
   }
+
+  // The user's heading/body font pick (defaults to the model's typography):
+  // re-draws every variation through compositeAd, so the PNG that's
+  // downloaded or uploaded for scheduling is drawn in these fonts too, not
+  // just the preview. No new generation or credit.
+  const [recompositingFonts, setRecompositingFonts] = useState(false)
+  const fontRunRef = useRef(0)
+  async function changeFonts(fonts: { heading: FontId; body: FontId }) {
+    if (!adSources) return
+    const src = { ...adSources, fonts }
+    setAdSources(src)
+    const run = ++fontRunRef.current
+    setRecompositingFonts(true)
+    try {
+      const images = await compositeAd(src.variations, src.texts, src.showText, src.textPosition, src.textColor, src.format, src.brandName, src.handle, fonts, src.extras)
+      // A later pick may have started while this one drew -- keep only the latest.
+      if (run === fontRunRef.current) setResults(images)
+    } catch (err) {
+      console.error("[AdMaker] re-drawing with the new fonts failed:", err)
+    } finally {
+      if (run === fontRunRef.current) setRecompositingFonts(false)
+    }
+  }
   // Per-result copy from the strategy step (lib/ai/ad-strategy.ts), same
   // index as results -- null where the strategy step didn't run/failed.
   const [resultVariants, setResultVariants] = useState<(AdVariant | null)[]>([])
@@ -386,12 +465,13 @@ export function AdMaker({ brandId, products }: AdMakerProps) {
     return () => clearInterval(t)
   }, [generating])
 
-  // Reset schedule state whenever the selected variation changes, so a
-  // stale hosted URL from a different variation can never be scheduled.
+  // Reset schedule state whenever the selected variation changes -- or the
+  // images themselves are re-drawn (a layout or font change) -- so a stale
+  // hosted URL that no longer matches what's on screen can never be scheduled.
   useEffect(() => {
     setScheduleImageUrl(null)
     setScheduleError("")
-  }, [expandedIdx])
+  }, [expandedIdx, results])
 
   // Restore from sessionStorage
   useEffect(() => {
@@ -1051,6 +1131,13 @@ export function AdMaker({ brandId, products }: AdMakerProps) {
                   onChange={(layout) => void changeVariationLayout(expandedIdx, layout)}
                 />
               )}
+              {adSources?.showText && adSources.texts.some(Boolean) && (
+                <AdFontPicker
+                  value={adSources.fonts}
+                  busy={recompositingFonts}
+                  onChange={(fonts) => void changeFonts(fonts)}
+                />
+              )}
               {resultVariants[expandedIdx] && (() => {
                 const v = resultVariants[expandedIdx]!
                 return (
@@ -1074,11 +1161,11 @@ export function AdMaker({ brandId, products }: AdMakerProps) {
                 )
               })()}
               <div className="grid grid-cols-2 gap-2">
-                <button onClick={() => downloadVariation(expandedIdx!)}
-                  className="flex items-center justify-center gap-1.5 rounded-full border border-input py-2 text-xs font-medium hover:bg-secondary">
+                <button onClick={() => downloadVariation(expandedIdx!)} disabled={recompositingFonts}
+                  className="flex items-center justify-center gap-1.5 rounded-full border border-input py-2 text-xs font-medium hover:bg-secondary disabled:opacity-60">
                   <Download className="h-3.5 w-3.5" /> Download PNG
                 </button>
-                <button onClick={handleScheduleClick} disabled={uploadingForSchedule}
+                <button onClick={handleScheduleClick} disabled={uploadingForSchedule || recompositingFonts}
                   className="flex items-center justify-center gap-1.5 rounded-full border border-input py-2 text-xs font-medium hover:bg-secondary disabled:opacity-60">
                   {uploadingForSchedule ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CalendarClock className="h-3.5 w-3.5" />}
                   Schedule
@@ -1094,8 +1181,8 @@ export function AdMaker({ brandId, products }: AdMakerProps) {
                 <button onClick={() => {
                   downloadVariation(expandedIdx!)
                   window.location.href = `/brands/${brandId}/generate`
-                }}
-                  className="flex items-center justify-center gap-1.5 rounded-full bg-violet-600 py-2 text-xs font-semibold text-white hover:bg-violet-700 col-span-2">
+                }} disabled={recompositingFonts}
+                  className="flex items-center justify-center gap-1.5 rounded-full bg-violet-600 py-2 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-60 col-span-2">
                   📋 Use for my post
                 </button>
               </div>
