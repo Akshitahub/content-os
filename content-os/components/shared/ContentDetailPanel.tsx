@@ -4,7 +4,7 @@ import { X, Copy, Check, Link2, Loader2 } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { useBrand } from "@/hooks/useBrand"
 import { resolveBrandPalette, type BrandPalette } from "@/lib/design/color-themes"
-import { ScheduleAction } from "@/components/shared/ScheduleAction"
+import { ScheduleAction, type ScheduleSourceIds } from "@/components/shared/ScheduleAction"
 import type { StoryExportSlide } from "@/lib/utils/story-export"
 import type { CarouselExportSlide } from "@/lib/utils/carousel-export"
 import { DeleteConfirmButton } from "@/components/shared/DeleteConfirmButton"
@@ -98,6 +98,21 @@ export interface DetailItem {
    * already uses. Absent for content types with no share target of their
    * own (there are none today, but kept optional for forward safety). */
   shareTarget?: { contentType: ShareContentType; contentId: string }
+  /** The saved row's id (captions/carousels/stories/ad_copies, per `kind`),
+   * written onto the calendar entry when this item is scheduled so its
+   * engagement can be traced back to it. */
+  sourceId?: string
+}
+
+/** Maps a Library item to the ScheduleAction source id for its kind. */
+function scheduleSourceIds(item: DetailItem): ScheduleSourceIds | undefined {
+  if (!item.sourceId) return undefined
+  switch (item.kind) {
+    case "caption": return { captionId: item.sourceId }
+    case "carousel": return { carouselId: item.sourceId }
+    case "story": return { storyId: item.sourceId }
+    case "ad_copy": return { adCopyId: item.sourceId }
+  }
 }
 
 interface ContentDetailPanelProps {
@@ -361,6 +376,7 @@ export function ContentDetailPanel({ item, onClose, brandId }: ContentDetailPane
               />
               {item.scheduleImageUrl && (
                 <ScheduleAction
+                  sourceIds={scheduleSourceIds(item)}
                   brandId={brandId}
                   imageUrl={item.scheduleImageUrl}
                   caption={item.scheduleCaption}
@@ -369,6 +385,7 @@ export function ContentDetailPanel({ item, onClose, brandId }: ContentDetailPane
               )}
               {!item.scheduleImageUrl && item.scheduleCarouselSlides && item.scheduleCarouselSlides.length > 0 && (
                 <ScheduleAction
+                  sourceIds={scheduleSourceIds(item)}
                   brandId={brandId}
                   carouselSlides={item.scheduleCarouselSlides}
                   brandName={item.scheduleBrandName ?? ""}
@@ -380,6 +397,7 @@ export function ContentDetailPanel({ item, onClose, brandId }: ContentDetailPane
               )}
               {!item.scheduleImageUrl && !item.scheduleCarouselSlides && item.scheduleStorySlides && item.scheduleStorySlides.length > 0 && (
                 <ScheduleAction
+                  sourceIds={scheduleSourceIds(item)}
                   brandId={brandId}
                   storySlides={item.scheduleStorySlides}
                   contentFormat="story"
@@ -390,6 +408,7 @@ export function ContentDetailPanel({ item, onClose, brandId }: ContentDetailPane
               )}
               {!item.scheduleImageUrl && !item.scheduleCarouselSlides && !item.scheduleStorySlides && item.scheduleImageUrls && item.scheduleImageUrls.length > 0 && (
                 <ScheduleAction
+                  sourceIds={scheduleSourceIds(item)}
                   brandId={brandId}
                   imageUrls={item.scheduleImageUrls}
                   contentFormat={item.kind === "story" ? "story" : "carousel"}

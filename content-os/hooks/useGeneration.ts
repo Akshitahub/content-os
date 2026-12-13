@@ -47,6 +47,12 @@ export type FullPostResult = {
    * sets the same id on its own insert) so the Library can find the image
    * that belongs to this caption. See content_projects in the schema. */
   contentProjectId: string | null
+  /** The saved hooks row. Optional: results restored from an older
+   * sessionStorage entry won't have it. */
+  hookId?: string | null
+  /** The saved row for `format` (captions for social_post, carousels,
+   * ad_copies, reel_scripts). Optional for the same reason as hookId. */
+  contentRowId?: string | null
 }
 
 type GeneratedHookWithId = GeneratedHook & { id: string | null }

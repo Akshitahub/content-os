@@ -1718,6 +1718,7 @@ export function CarouselBuilder({ brandId }: { brandId: string }) {
 
               <ScheduleAction
                 brandId={brandId}
+                sourceIds={{ carouselId: carousel.id }}
                 carouselSlides={allSlides.map((s) => toExportSlide(s, carousel.cta_slide, productImage, palette))}
                 brandName={brand?.name ?? ""}
                 contentFormat="carousel"

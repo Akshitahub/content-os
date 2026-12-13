@@ -399,6 +399,10 @@ async function handlePost(request: Request, timer: GenerationTimer) {
         format,
         postSessionId,
         contentProjectId,
+        // The saved rows, so scheduling this post can link the calendar
+        // entry back to them (schedule-post's captionId/hookId etc.).
+        hookId: hookRow?.id ?? null,
+        contentRowId,
       },
     }, { status: 200 })
   } catch (err) {

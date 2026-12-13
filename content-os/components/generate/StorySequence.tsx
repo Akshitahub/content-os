@@ -1837,6 +1837,7 @@ export function StorySequence({ brandId }: { brandId: string }) {
 
               <ScheduleAction
                 brandId={brandId}
+                sourceIds={{ storyId: storyRowId }}
                 storySlides={stories.map((s, i) => toExportSlide(s, selectedProduct?.imageUrl ?? uploadedImages[i]?.preview, palette, brandMark))}
                 contentFormat="story"
                 itemLabel="story"

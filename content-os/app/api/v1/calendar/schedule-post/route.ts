@@ -43,6 +43,16 @@ const schedulePostSchema = z.object({
   hashtags: z.array(z.string().max(200)).optional(),
   scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   scheduledTime: z.string().regex(/^\d{2}:\d{2}$/),
+  // The saved content row this post came from, so its real engagement can
+  // be traced back to it (calendar_entries.caption_id/hook_id/carousel_id/
+  // story_id/ad_copy_id -- see lib/social/engagement-sync.ts). Each is
+  // checked server-side against the brand (verifySourceIds) before it is
+  // written.
+  captionId: z.string().uuid().optional(),
+  hookId: z.string().uuid().optional(),
+  carouselId: z.string().uuid().optional(),
+  storyId: z.string().uuid().optional(),
+  adCopyId: z.string().uuid().optional(),
 }).refine(
   (data) => data.contentFormat === "single" ? !!data.imageUrl : true,
   { message: "imageUrl is required for a single-image post.", path: ["imageUrl"] }
@@ -67,6 +77,44 @@ const schedulePostSchema = z.object({
   { message: "Video scheduling can only be scheduled to YouTube.", path: ["platform"] }
 )
 
+// Source-row id field -> the table it must exist in -> the calendar_entries
+// column it is written to.
+const SOURCE_LINKS = [
+  { field: "captionId", table: "captions", column: "caption_id" },
+  { field: "hookId", table: "hooks", column: "hook_id" },
+  { field: "carouselId", table: "carousels", column: "carousel_id" },
+  { field: "storyId", table: "stories", column: "story_id" },
+  { field: "adCopyId", table: "ad_copies", column: "ad_copy_id" },
+] as const
+
+type SourceIds = Partial<Record<(typeof SOURCE_LINKS)[number]["field"], string>>
+type SourceColumns = Partial<Record<(typeof SOURCE_LINKS)[number]["column"], string>>
+
+/**
+ * Checks that every source id the client sent is a row of `brandId`, whose
+ * owner the caller has already verified is the current user (content rows
+ * have no user_id of their own; ownership runs through brands.user_id).
+ * Returns the calendar_entries columns to set, or the first field that
+ * failed. An id from another brand, or one that doesn't exist, rejects the
+ * whole request rather than being silently dropped.
+ */
+async function verifySourceIds(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  brandId: string,
+  ids: SourceIds,
+): Promise<{ ok: true; columns: SourceColumns } | { ok: false; field: string }> {
+  const present = SOURCE_LINKS.filter((l) => ids[l.field])
+  const checks = await Promise.all(present.map(async (l) => {
+    const { data } = await supabase.from(l.table).select("brand_id").eq("id", ids[l.field]!).maybeSingle<{ brand_id: string }>()
+    return { link: l, ok: data?.brand_id === brandId }
+  }))
+  const failed = checks.find((c) => !c.ok)
+  if (failed) return { ok: false, field: failed.link.field }
+  const columns: SourceColumns = {}
+  for (const l of present) columns[l.column] = ids[l.field]!
+  return { ok: true, columns }
+}
+
 export async function POST(request: Request) {
   console.log("[calendar/schedule-post] POST called")
   let supabase
@@ -88,11 +136,20 @@ export async function POST(request: Request) {
   const parsed = schedulePostSchema.safeParse(body)
   if (!parsed.success) return NextResponse.json(buildError(ErrorCodes.VALIDATION_ERROR, "Validation failed.", parsed.error.message), { status: 400 })
 
-  const { brandId, platform, imageUrl, imageUrls, videoUrl, contentFormat, caption, hashtags, scheduledDate, scheduledTime, baseImageUrl, overlayText, overlayFontId, overlayLayout, postDesign } = parsed.data
+  const { brandId, platform, imageUrl, imageUrls, videoUrl, contentFormat, caption, hashtags, scheduledDate, scheduledTime, baseImageUrl, overlayText, overlayFontId, overlayLayout, postDesign, captionId, hookId, carouselId, storyId, adCopyId } = parsed.data
 
   const { data: brand } = await supabase.from("brands").select("user_id").eq("id", brandId).single<{ user_id: string }>()
   if (!brand) return NextResponse.json(buildError(ErrorCodes.BRAND_NOT_FOUND, "Brand not found."), { status: 404 })
   if (brand.user_id !== user.id) return NextResponse.json(buildError(ErrorCodes.UNAUTHORIZED, "Access denied."), { status: 403 })
+
+  // Before the usage counter and any media upload, so a bad id costs nothing.
+  const sourceCheck = await verifySourceIds(supabase, brandId, { captionId, hookId, carouselId, storyId, adCopyId })
+  if (!sourceCheck.ok) {
+    return NextResponse.json(
+      buildError(ErrorCodes.UNAUTHORIZED, "That content doesn't belong to this brand.", `${sourceCheck.field} is not a row of this brand.`),
+      { status: 403 }
+    )
+  }
 
   // Scheduling doesn't consume a generation credit (the content itself
   // already did, at generation time) — but every call still re-hosts media
@@ -183,6 +240,7 @@ export async function POST(request: Request) {
     hashtags: hashtags ?? [],
     publish_attempts: 0,
     platform_specific_data: platformSpecificData,
+    ...sourceCheck.columns,
   }
 
   try {

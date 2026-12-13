@@ -487,6 +487,7 @@ function CaptionCard({
       platform: caption.platform,
       onDelete: () => deleteMutation.mutateAsync(),
       shareTarget: { contentType: "caption", contentId: caption.id },
+      sourceId: caption.id,
     })
   }
 
@@ -808,6 +809,7 @@ function CarouselCard({ carousel, brandId, onOpenDetail }: { carousel: CarouselR
       platform: carousel.platform,
       onDelete: () => deleteMutation.mutateAsync(),
       shareTarget: { contentType: "carousel", contentId: carousel.id },
+      sourceId: carousel.id,
     })
   }
 
@@ -1026,6 +1028,7 @@ function StoryCard({ story, brandId, onOpenDetail }: { story: StoryRow; brandId:
       platform: "instagram",
       onDelete: () => deleteMutation.mutateAsync(),
       shareTarget: { contentType: "story", contentId: story.id },
+      sourceId: story.id,
     })
   }
 
@@ -1143,6 +1146,7 @@ function AdCopyCard({ ad, brandId, onOpenDetail }: { ad: AdCopyRow; brandId: str
       platform: ad.platform,
       onDelete: () => deleteMutation.mutateAsync(),
       shareTarget: { contentType: "ad_copy", contentId: ad.id },
+      sourceId: ad.id,
     })
   }
 

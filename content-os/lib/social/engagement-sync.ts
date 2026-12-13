@@ -13,12 +13,14 @@ import type { CalendarEntryRow } from "@/types/database"
 //
 // Per-content-type reachability, checked against the real schema (see
 // types/database.ts) before writing this:
-// - captions: calendar_entries.caption_id -> captions.id -- but only when
-//   the entry was created by the Autopilot/direct-generation insert paths
-//   (lib/ai/fastlane.ts, app/api/v1/ai/captions/generate/route.ts). A post
-//   scheduled from the Library (app/api/v1/calendar/schedule-post/route.ts)
-//   never sets caption_id at all.
-// - hooks: calendar_entries.hook_id -> hooks.id -- same caveat as captions.
+// - captions: calendar_entries.caption_id -> captions.id -- set by the
+//   Autopilot/direct-generation insert paths (lib/ai/fastlane.ts,
+//   app/api/v1/ai/captions/generate/route.ts) and, for entries created
+//   after it started carrying source ids, by app/api/v1/calendar/
+//   schedule-post/route.ts (a Full Post scheduled right after generation,
+//   or a caption scheduled from the Library). Older manual entries have none.
+// - hooks: calendar_entries.hook_id -> hooks.id -- same as captions, except
+//   the Library has no hook to send (it schedules the caption row only).
 // - generated_images: calendar_entries.content_project_id ->
 //   generated_images.content_project_id, and only for the Create -> Full
 //   Post flow -- Autopilot's own calendar_entries never set
@@ -30,23 +32,15 @@ import type { CalendarEntryRow } from "@/types/database"
 // - carousels, stories, ad_copies: calendar_entries.carousel_id/story_id/
 //   ad_copy_id -> {carousels,stories,ad_copies}.id (see supabase/migrations/
 //   052_calendar_entries_content_links.sql) -- but reachable only for NEW
-//   entries created after that migration shipped, and today only ONE
-//   insert path actually populates any of them: lib/ai/fastlane.ts's
-//   Autopilot carousel slots set carousel_id, and only once a carousel
-//   successfully renders real slide images (it now also persists a
-//   carousels row for that case, which it previously never did at all).
-//   Autopilot never produces "story" or "ad_copy" slots (see
-//   lib/ai/autopilot-content-mix.ts's CONTENT_MIX), so story_id/ad_copy_id
-//   have no populated source today. app/api/v1/calendar/schedule-post/
-//   route.ts -- the one route that creates a calendar_entries row for a
-//   manually-scheduled carousel/story (used both right after generation,
-//   via ScheduleAction, and from the Library) -- never carries a source-row
-//   id through its request body at all, for any content type, so it can't
-//   set carousel_id/story_id/ad_copy_id either, same structural gap as
-//   caption_id/hook_id's own Library caveat above. ad_copies specifically
-//   are scheduled through that same route as a plain single-image "post"
-//   (AdMaker has no carousel/story-style contentFormat of its own), so
-//   ad_copy_id has no populated source anywhere yet.
+//   entries created after that migration shipped. Two insert paths set
+//   them: lib/ai/fastlane.ts's Autopilot carousel slots set carousel_id
+//   (only once a carousel renders real slide images), and app/api/v1/
+//   calendar/schedule-post/route.ts sets carousel_id/story_id for a
+//   carousel or story scheduled via ScheduleAction (right after generation,
+//   or from the Library), after checking the row belongs to the brand.
+//   ad_copy_id is accepted by that route too, but nothing sends one yet:
+//   AdMaker's image ads never save an ad_copies row, and the Library's ad
+//   copies have no image to schedule.
 //
 // Anchoring content_engagement on calendar_entries.id sidesteps all of the
 // above: every published post has exactly one calendar_entries row

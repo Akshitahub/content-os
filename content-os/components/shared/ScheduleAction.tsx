@@ -64,7 +64,21 @@ export interface ConnectionStatus {
 
 type SinglePlatform = "instagram" | "facebook" | "threads" | "pinterest" | "linkedin" | "twitter"
 
-type ScheduleActionProps =
+/** The saved content row(s) being scheduled. Sent to schedule-post, which
+ * checks each belongs to the brand and writes it onto the calendar entry
+ * (caption_id/hook_id/carousel_id/story_id/ad_copy_id) so the post's real
+ * engagement can be traced back to it. Null/omitted = no saved row. */
+export interface ScheduleSourceIds {
+  captionId?: string | null
+  hookId?: string | null
+  carouselId?: string | null
+  storyId?: string | null
+  adCopyId?: string | null
+}
+
+type ScheduleActionProps = ScheduleActionVariant & { sourceIds?: ScheduleSourceIds }
+
+type ScheduleActionVariant =
   | {
       brandId: string
       caption: string
@@ -179,6 +193,7 @@ export function ScheduleAction(props: ScheduleActionProps) {
   const storySlides = props.storySlides
   const preHostedImageUrls = props.imageUrls
   const contentFormat = props.contentFormat
+  const { captionId, hookId, carouselId, storyId, adCopyId } = props.sourceIds ?? {}
 
   const [open, setOpen] = useState(false)
   const [connection, setConnection] = useState<ConnectionStatus | null>(null)
@@ -286,6 +301,12 @@ export function ScheduleAction(props: ScheduleActionProps) {
       }
     }
 
+    // Only real ids -- the route rejects anything that isn't a uuid.
+    const sourceFields = Object.fromEntries(
+      Object.entries({ captionId, hookId, carouselId, storyId, adCopyId }).filter(([, v]) => !!v)
+    )
+    body = { ...body, ...sourceFields }
+
     setSubmitState("loading")
     try {
       const res = await fetch("/api/v1/calendar/schedule-post", {
@@ -306,7 +327,7 @@ export function ScheduleAction(props: ScheduleActionProps) {
       setErrorMsg("Network error. Please try again.")
       setSubmitState("error")
     }
-  }, [brandId, isMultiSlide, imageUrl, baseImageUrl, overlayText, overlayFontId, overlayLayout, postDesign, carouselSlides, brandName, storySlides, preHostedImageUrls, contentFormat, itemLabel, platform, caption, hashtags, date, time])
+  }, [brandId, isMultiSlide, imageUrl, baseImageUrl, overlayText, overlayFontId, overlayLayout, postDesign, carouselSlides, brandName, storySlides, preHostedImageUrls, contentFormat, itemLabel, platform, caption, hashtags, date, time, captionId, hookId, carouselId, storyId, adCopyId])
 
   const isBusy = submitState === "capturing" || submitState === "loading"
 

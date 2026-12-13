@@ -1913,6 +1913,9 @@ function FullPostResults({
       {shareableImageUrl && !imageGenerating && !flattening && scheduleCaption && (
         <ScheduleAction
           brandId={brandId}
+          // Only a social_post's row is a caption; a reel script's caption
+          // has no calendar_entries column to link to.
+          sourceIds={{ hookId: result.hookId, captionId: result.content.format === "social_post" ? result.contentRowId : null }}
           imageUrl={shareableImageUrl}
           // The clean AI background + overlay, so the scheduled entry's
           // on-image text stays editable from the calendar later.
