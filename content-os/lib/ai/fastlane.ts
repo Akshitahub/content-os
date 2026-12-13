@@ -1,4 +1,5 @@
 import type { PostDesignCaptionFields } from "@/lib/design/post-design-fields"
+import { REELS_ENABLED } from "@/lib/constants"
 import { createCreativeCompletion } from "./creative-completion"
 import { buildFactSource, guardCopy, stripGuard } from "./fact-guard"
 import { addTextUsage, sumCostUsd, UsageCarryingError, type TextUsage } from "./pricing"
@@ -855,6 +856,16 @@ export async function submitAutopilotReel(input: SubmitAutopilotReelInput): Prom
     await entriesTable
       .update({ platform_specific_data: { ...existing, content_format: "video", video_status: "failed", video_error: message } })
       .eq("id", input.calendarEntryId)
+  }
+
+  // The kill switch holds here too -- no PiAPI spend while reels are off.
+  if (!REELS_ENABLED) {
+    console.error(`[fastlane] reel job ${input.jobId}: REELS_ENABLED is false -- not submitting`)
+    await jobsTable
+      .update({ status: "failed", progress_message: null, error_message: "Reel videos aren't available yet." })
+      .eq("id", input.jobId)
+    await failEntry("Reel videos aren't available yet.")
+    return
   }
 
   if (!process.env.NEXT_PUBLIC_APP_URL || !process.env.KLING_WEBHOOK_SECRET) {

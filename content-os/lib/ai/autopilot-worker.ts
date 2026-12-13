@@ -1,4 +1,5 @@
 import { generateCheckedSlide, photoMissesPoint } from "./slide-photo-check"
+import { REELS_ENABLED } from "@/lib/constants"
 import { photoCredit, withCreditLine } from "@/lib/photo-credit"
 import { isLifestyleTemplate, postImageFromBrandPhoto, prefersCustomerPhoto } from "@/lib/ai/catalogue-photos"
 import { recordGeneratedSubjects } from "@/lib/image/subject-boxes"
@@ -759,6 +760,16 @@ async function persistSlot(admin: Admin, job: SlotJobRow, ctx: RunContext, p: Pr
       if (p.reelScenes.length === 0) {
         platformData.video_status = "failed"
         platformData.video_error = "Couldn't plan out scenes for this reel."
+      } else if (!REELS_ENABLED) {
+        // Reel video is switched off (lib/constants.ts): the script is saved,
+        // no video job is created, so nothing is ever sent to PiAPI.
+        const { data: script } = await db("reel_scripts").insert({
+          brand_id: brandId, product_id: p.product?.id ?? null, platform: slot.platform, hook: g.hook || slot.theme,
+          scenes: p.reelScenes as unknown as Json, caption: p.mergedCaption || null, hashtags: g.hashtags ?? [], is_saved: true,
+        }).select("id").single() as { data: { id: string } | null }
+        written.reelScriptId = script?.id
+        platformData.video_status = "disabled"
+        platformData.video_error = "Reel videos aren't available yet -- the script is saved."
       } else {
         const { data: script } = await db("reel_scripts").insert({
           brand_id: brandId, product_id: p.product?.id ?? null, platform: slot.platform, hook: g.hook || slot.theme,

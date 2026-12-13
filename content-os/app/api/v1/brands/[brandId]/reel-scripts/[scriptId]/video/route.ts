@@ -4,6 +4,7 @@ import { buildError, ErrorCodes } from "@/types/api"
 import { submitSceneAssetJobs } from "@/lib/video/reel-scene-assets"
 import { checkAndIncrementReelUsage, refundReelUsage } from "@/lib/usage/check-and-increment-reel-usage"
 import { MUSIC_OPTIONS } from "@/lib/video/music-options"
+import { REELS_ENABLED } from "@/lib/constants"
 import { z } from "zod"
 import type { ReelScriptRow, ReelVideoJobRow, ReelVideoJobInsert, Json } from "@/types/database"
 import type { ReelScene } from "@/types/app"
@@ -55,6 +56,11 @@ function parseScenes(raw: Json): ReelScene[] {
 export async function POST(request: Request, { params }: RouteParams) {
   const { brandId, scriptId } = await params
   console.log(`[reel-scripts/${scriptId}/video] POST called`)
+
+  // The kill switch (lib/constants.ts) holds for direct calls too, not just the disabled button.
+  if (!REELS_ENABLED) {
+    return NextResponse.json(buildError(ErrorCodes.FEATURE_UNAVAILABLE, "Reel videos aren't available yet."), { status: 403 })
+  }
 
   // Fails fast, before touching the user's reel quota — a missing key means
   // no generation can possibly succeed, so there's nothing worth spending

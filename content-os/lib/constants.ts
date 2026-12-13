@@ -1,9 +1,12 @@
 /**
  * Temporary kill switch for AI reel video generation (Kling, via PiAPI) —
- * flip to true once the PiAPI account is topped up. This only gates the
- * video-rendering step and its dedicated UI entry points
+ * flip to true once the PiAPI account is topped up. This gates the
+ * video-rendering step everywhere it can start: the UI entry points
  * (components/generate/CreatePicker.tsx's "Reel" card,
- * components/shared/GenerateVideoAction.tsx's "Generate video" button).
+ * components/shared/GenerateVideoAction.tsx's "Generate video" button), the
+ * video route (app/api/v1/brands/[brandId]/reel-scripts/[scriptId]/video),
+ * and Autopilot (lib/ai/autopilot-worker.ts saves the script but creates no
+ * video job; lib/ai/fastlane.ts's submitAutopilotReel refuses to submit).
  * Reel *script* (text) generation is unaffected — it's Groq-only and never
  * touches PiAPI — so it stays enabled throughout.
  */
