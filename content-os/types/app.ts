@@ -253,6 +253,8 @@ export type AdCopy = {
   /** Strategy decided before the copy (lib/ai/prompts.ts buildAdCopyUserPrompt). Returned only; not persisted. */
   ad_brief?: AdBrief
   angle?: AdAngle
+  /** Honest, non-predictive pattern-match note vs. the brand's own rated ads. Returned only; not persisted. */
+  pattern_note?: string | null
 }
 
 /** Structured brand profile in brands.brand_brain (060) -- every field optional; parse with lib/brand-brain-profile.ts. */

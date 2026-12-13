@@ -235,6 +235,9 @@ function ResultOutput({ result }: { result: ContentResult }) {
               <p className="text-sm">{value}</p>
             </div>
           ))}
+          {c.pattern_note && (
+            <p className="rounded-md bg-violet-50 px-2.5 py-1.5 text-xs text-violet-700">{c.pattern_note}</p>
+          )}
         </div>
       </div>
     )

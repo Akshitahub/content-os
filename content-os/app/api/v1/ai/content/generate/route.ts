@@ -10,6 +10,7 @@ import { CONTENT_FORMAT_CREDIT_COSTS } from "@/lib/usage/credit-costs"
 import { captureServerEvent } from "@/lib/analytics/posthog"
 import { buildPatternNote } from "@/lib/ai/pattern-match"
 import { resolveCaptionEngagementRatings } from "@/lib/ai/engagement-ratings"
+import { adCopyPatternText, buildContentPatternNote } from "@/lib/ai/content-pattern-note"
 import { fetchPastExamples } from "@/lib/ai/past-examples"
 import type { BrandRow, ProductRow } from "@/types/database"
 import type { GeneratedCaption, ReelScript, CarouselContent, AdCopy, ContentFormat } from "@/types/app"
@@ -147,6 +148,13 @@ export async function POST(request: Request) {
 
   const latencyMs = Date.now() - startTime
 
+  // How a new ad compares with the brand's own rated ads (fail-soft, never
+  // throws) -- started now, on the final copy, so it runs alongside the
+  // save and logging below.
+  const adPatternNotePromise = format === "ad_copy"
+    ? buildContentPatternNote(supabase, brandId, "ad_copy", adCopyPatternText(result.data as AdCopy))
+    : null
+
   // Persist each format to its own table
   let reelScriptId: string | null = null
   // The row this generation saved, for its "generated" content event.
@@ -217,6 +225,8 @@ export async function POST(request: Request) {
     const caption = result.data as GeneratedCaption
     const patternNote = await fetchCaptionPatternNote(supabase, brandId, caption.caption_text)
     content = { ...caption, pattern_note: patternNote }
+  } else if (adPatternNotePromise) {
+    content = { ...(result.data as AdCopy), pattern_note: await adPatternNotePromise }
   }
 
   return NextResponse.json(
