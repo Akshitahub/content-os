@@ -73,8 +73,9 @@ const schedulePostSchema = z.object({
   (data) => data.contentFormat === "video" ? !!data.videoUrl : true,
   { message: "videoUrl is required for a video post.", path: ["videoUrl"] }
 ).refine(
-  (data) => data.contentFormat === "video" ? data.platform === "youtube" : true,
-  { message: "Video scheduling can only be scheduled to YouTube.", path: ["platform"] }
+  // The publisher posts video as an Instagram Reel or a YouTube upload (cron/publish-scheduled).
+  (data) => data.contentFormat === "video" ? data.platform === "youtube" || data.platform === "instagram" : true,
+  { message: "Videos can only be scheduled to Instagram or YouTube.", path: ["platform"] }
 )
 
 // Source-row id field -> the table it must exist in -> the calendar_entries
@@ -234,7 +235,7 @@ export async function POST(request: Request) {
     scheduled_date: scheduledDate,
     scheduled_time: scheduledTime,
     platform,
-    content_type: "post",
+    content_type: contentFormat === "video" ? "reel" : "post",
     status: "scheduled",
     caption_text: caption,
     hashtags: hashtags ?? [],
