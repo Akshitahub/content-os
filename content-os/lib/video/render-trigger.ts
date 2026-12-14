@@ -21,6 +21,38 @@ export type SubmitReelRenderResult =
 
 const JSON2VIDEO_BASE = "https://api.json2video.com/v2"
 
+/**
+ * A scene's line drawn on it (most reels are watched muted): white bold
+ * Inter on a black box, centred in a full-width band from 68% down -- above
+ * Instagram's caption and buttons at the bottom of the frame. Field names
+ * from JSON2Video's text element reference (settings are CSS property
+ * names; an unknown one is ignored, never an error).
+ */
+function sceneCaption(text: string): Record<string, unknown> | null {
+  const t = text.replace(/\s+/g, " ").trim()
+  if (!t) return null
+  return {
+    type: "text",
+    text: t.length > 140 ? `${t.slice(0, 137).trimEnd()}…` : t,
+    position: "custom",
+    x: 0,
+    y: "68%",
+    width: 1080,
+    height: 300,
+    duration: -2,
+    settings: {
+      "font-family": "Inter",
+      "font-size": "52px",
+      "font-weight": "700",
+      color: "#FFFFFF",
+      "background-color": "#000000",
+      "text-align": "center",
+      "vertical-position": "center",
+      "horizontal-position": "center",
+    },
+  }
+}
+
 interface Json2VideoCreateResponse {
   success?: boolean
   project?: string
@@ -71,6 +103,7 @@ export async function submitReelRender(input: SubmitReelRenderInput, webhook: Js
           elements: [
             { type: "video", src: scene.imageUrl, duration: scene.durationSeconds },
             ...(scene.audioUrl ? [{ type: "audio", src: scene.audioUrl }] : []),
+            ...[sceneCaption(scene.text)].filter((e) => e !== null),
           ],
         })),
         elements: input.musicUrl
