@@ -173,15 +173,14 @@ export async function POST(request: Request) {
     // Total failure, nothing usable produced — don't let this burn a free
     // user's one-time free reel or a pro/agency user's weekly allowance on
     // a video that was never made.
-    await markReelJobFailed(admin, job, "Couldn't generate any usable scene assets for this video. Please try again.", { refund: true })
+    await markReelJobFailed(admin, job, "Couldn't generate any usable scene assets for this video. Please try again.")
     return NextResponse.json({ data: { received: true } }, { status: 200 })
   }
 
   if (!process.env.NEXT_PUBLIC_APP_URL || !process.env.JSON2VIDEO_WEBHOOK_SECRET) {
     console.error(`[webhooks/kling] job ${job.id}: NEXT_PUBLIC_APP_URL or JSON2VIDEO_WEBHOOK_SECRET not configured`)
-    // Assets existed but we can't even submit the render — same non-refund
-    // policy as any other post-assets render failure.
-    await markReelJobFailed(admin, job, "Video rendering isn't configured yet.", { refund: false })
+    // No render, no video: the user's reel is handed back (markReelJobFailed).
+    await markReelJobFailed(admin, job, "Video rendering isn't configured yet.")
     return NextResponse.json({ data: { received: true } }, { status: 200 })
   }
 
@@ -202,10 +201,8 @@ export async function POST(request: Request) {
   )
 
   if ("error" in submitResult) {
-    // Assets existed (partial or full success) but we couldn't even get
-    // JSON2Video to accept the render — per the pre-existing policy, this
-    // is NOT a total failure and does not get refunded.
-    await markReelJobFailed(admin, job, submitResult.error, { refund: false })
+    // JSON2Video didn't accept the render -- no video, so the reel is handed back.
+    await markReelJobFailed(admin, job, submitResult.error)
     return NextResponse.json({ data: { received: true } }, { status: 200 })
   }
 

@@ -102,15 +102,13 @@ export async function POST(request: Request) {
 
   if (statusResult.status === "done") {
     if (!statusResult.videoUrl) {
-      // Assets existed (scenes rendered) but the render itself came back
-      // empty — not a total failure, no refund, matching the pre-existing
-      // policy for any post-assets render failure.
-      await markReelJobFailed(admin, job, "JSON2Video reported success but returned no video.", { refund: false })
+      // The render came back empty -- no video, so the reel is handed back.
+      await markReelJobFailed(admin, job, "JSON2Video reported success but returned no video.")
     } else {
       await markReelJobCompleted(admin, job, statusResult.videoUrl)
     }
   } else if (statusResult.status === "error") {
-    await markReelJobFailed(admin, job, statusResult.message ?? "Video rendering failed.", { refund: false })
+    await markReelJobFailed(admin, job, statusResult.message ?? "Video rendering failed.")
   } else {
     // Still pending/running — a premature or duplicate delivery. Nothing
     // to do yet; a later delivery (or the next status check) will resolve it.

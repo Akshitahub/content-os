@@ -52,20 +52,19 @@ export async function markReelJobCompleted(admin: any, job: ReelVideoJobRow, vid
 
 /**
  * Marks a reel_video_jobs row as failed — calendar entry (if any) synced,
- * and usage refunded ONLY when `refund` is true. Refund policy: true only
- * for a total failure (no usable scene assets ever produced); false when
- * assets existed but the render itself failed, since a free user's
- * one-time reel (or a pro/agency user's weekly allowance) was genuinely
- * spent on real generation work either way.
+ * and the user's reel handed back: a failed job produced no video, whatever
+ * step it failed at, so it never costs them a reel. Only a manual reel took
+ * one (checkAndIncrementReelUsage); an Autopilot reel (it has a calendar
+ * entry) is paid per slot and took none, so there's nothing to refund.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function markReelJobFailed(admin: any, job: ReelVideoJobRow, errorMessage: string, options: { refund: boolean }): Promise<void> {
+export async function markReelJobFailed(admin: any, job: ReelVideoJobRow, errorMessage: string): Promise<void> {
   await reelVideoJobsTable(admin)
     .update({ status: "failed", progress_message: null, error_message: errorMessage })
     .eq("id", job.id)
   await syncCalendarEntry(admin, job.calendar_entry_id, "failed", null, errorMessage)
 
-  if (options.refund) {
+  if (!job.calendar_entry_id) {
     const { data: brand } = await admin.from("brands").select("user_id").eq("id", job.brand_id).maybeSingle() as { data: { user_id: string } | null }
     if (brand?.user_id) await refundReelUsage(admin, brand.user_id)
   }
