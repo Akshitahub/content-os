@@ -1,3 +1,4 @@
+import { refundReelUsage } from "@/lib/usage/check-and-increment-reel-usage"
 import type { PostDesignCaptionFields } from "@/lib/design/post-design-fields"
 import { REELS_ENABLED } from "@/lib/constants"
 import { createCreativeCompletion } from "./creative-completion"
@@ -820,6 +821,8 @@ export function normalizeReelScenes(raw: unknown): ReelScene[] {
 }
 
 interface SubmitAutopilotReelInput {
+  /** The owner -- the job took one of their weekly reels, handed back if it fails here. */
+  userId: string
   brandId: string
   scriptId: string
   jobId: string
@@ -856,6 +859,8 @@ export async function submitAutopilotReel(input: SubmitAutopilotReelInput): Prom
     await entriesTable
       .update({ platform_specific_data: { ...existing, content_format: "video", video_status: "failed", video_error: message } })
       .eq("id", input.calendarEntryId)
+    // No video was made: the reel the slot took is handed back.
+    await refundReelUsage(admin, input.userId)
   }
 
   // The kill switch holds here too -- no PiAPI spend while reels are off.

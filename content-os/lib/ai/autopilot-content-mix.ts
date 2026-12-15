@@ -1,3 +1,4 @@
+import { REELS_ENABLED } from "@/lib/constants"
 import { POST as POST_CREDIT_COST, CAROUSEL as CAROUSEL_CREDIT_COST } from "@/lib/usage/credit-costs"
 
 // Pure, no server-only imports (no Groq, no Supabase) -- safe to import
@@ -90,18 +91,16 @@ export function computeAutopilotSlotCount(frequency: string | undefined, tierDay
 // post with an image, NOT the standalone {headline,primary_text,description,
 // cta_button} Ad Copy format used elsewhere — same string, different
 // shape, a pre-existing naming collision in the content_type enum this
-// wasn't the place to rename). reel_script intentionally stays at the
-// pre-existing flat rate of 1 credit/slot: Reel credit logic
-// (checkAndIncrementReelUsage, REELS_ENABLED) is explicitly out of scope
-// for this change, so reel slots' contribution to the total is left at
-// their historical implicit per-slot rate rather than inventing a new
-// Reel weight here.
+// wasn't the place to rename). reel_script: with reel video on
+// (REELS_ENABLED), the slot is paid by one of the user's weekly reels
+// (checkAndIncrementReelUsage in lib/ai/autopilot-worker.ts), not credits;
+// with it off, a reel slot is a script only, at 1 credit.
 const SLOT_CONTENT_TYPE_CREDIT_COST: Record<string, number> = {
   hooks: POST_CREDIT_COST,
   caption: POST_CREDIT_COST,
   ad_copy: POST_CREDIT_COST,
   carousel: CAROUSEL_CREDIT_COST,
-  reel_script: 1,
+  reel_script: REELS_ENABLED ? 0 : 1,
 }
 
 /**

@@ -53,9 +53,9 @@ export async function markReelJobCompleted(admin: any, job: ReelVideoJobRow, vid
 /**
  * Marks a reel_video_jobs row as failed — calendar entry (if any) synced,
  * and the user's reel handed back: a failed job produced no video, whatever
- * step it failed at, so it never costs them a reel. Only a manual reel took
- * one (checkAndIncrementReelUsage); an Autopilot reel (it has a calendar
- * entry) is paid per slot and took none, so there's nothing to refund.
+ * step it failed at, so it never costs them a reel. Every job took one
+ * (checkAndIncrementReelUsage): a manual reel in the video route, an
+ * Autopilot reel when its slot was saved (lib/ai/autopilot-worker.ts).
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function markReelJobFailed(admin: any, job: ReelVideoJobRow, errorMessage: string): Promise<void> {
@@ -64,8 +64,6 @@ export async function markReelJobFailed(admin: any, job: ReelVideoJobRow, errorM
     .eq("id", job.id)
   await syncCalendarEntry(admin, job.calendar_entry_id, "failed", null, errorMessage)
 
-  if (!job.calendar_entry_id) {
-    const { data: brand } = await admin.from("brands").select("user_id").eq("id", job.brand_id).maybeSingle() as { data: { user_id: string } | null }
-    if (brand?.user_id) await refundReelUsage(admin, brand.user_id)
-  }
+  const { data: brand } = await admin.from("brands").select("user_id").eq("id", job.brand_id).maybeSingle() as { data: { user_id: string } | null }
+  if (brand?.user_id) await refundReelUsage(admin, brand.user_id)
 }

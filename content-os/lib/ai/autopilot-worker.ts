@@ -1,3 +1,4 @@
+import { checkAndIncrementReelUsage, refundReelUsage } from "@/lib/usage/check-and-increment-reel-usage"
 import { generateCheckedSlide, photoMissesPoint } from "./slide-photo-check"
 import { REELS_ENABLED } from "@/lib/constants"
 import { photoCredit, withCreditLine } from "@/lib/photo-credit"
@@ -686,7 +687,7 @@ function toCompositeSlide(s: Record<string, unknown>, palette: BrandPalette): Ca
   }
 }
 
-type Written = { hookId?: string; captionId?: string; carouselId?: string; reelScriptId?: string; reelJobId?: string; entryId?: string }
+type Written = { hookId?: string; captionId?: string; carouselId?: string; reelScriptId?: string; reelJobId?: string; entryId?: string; reelTaken?: boolean }
 
 // Phase 3: only after a successful commit. Ids written so far are kept on
 // the error so revertCommittedSlot can delete them.
@@ -776,15 +777,28 @@ async function persistSlot(admin: Admin, job: SlotJobRow, ctx: RunContext, p: Pr
           scenes: p.reelScenes as unknown as Json, caption: p.mergedCaption || null, hashtags: g.hashtags ?? [], is_saved: true,
         }).select("id").single() as { data: { id: string } | null }
         written.reelScriptId = script?.id
-        if (written.reelScriptId) {
+        // The video takes one of the user's weekly reels, like a manual one;
+        // none left (or a plan without reels) = the script alone.
+        const allowance = written.reelScriptId ? await checkAndIncrementReelUsage(job.user_id, admin) : null
+        if (allowance && !allowance.ok) {
+          platformData.video_status = "limit"
+          platformData.video_error = `${allowance.message} The script is saved.`
+        } else if (written.reelScriptId) {
+          written.reelTaken = true
           const { data: jobRow } = await db("reel_video_jobs").insert({
             brand_id: brandId, reel_script_id: written.reelScriptId, status: "pending",
             progress_message: "Queued by Autopilot…", music_url: p.reelMusicUrl,
           }).select("id").single() as { data: { id: string } | null }
           written.reelJobId = jobRow?.id
         }
-        platformData.video_status = written.reelJobId ? "rendering" : "failed"
-        if (!written.reelJobId) platformData.video_error = written.reelScriptId ? "Couldn't start video rendering." : "Couldn't save the reel script for rendering."
+        if (written.reelTaken && !written.reelJobId) {
+          await refundReelUsage(admin, job.user_id)
+          written.reelTaken = false
+        }
+        if (platformData.video_status !== "limit") {
+          platformData.video_status = written.reelJobId ? "rendering" : "failed"
+          if (!written.reelJobId) platformData.video_error = written.reelScriptId ? "Couldn't start video rendering." : "Couldn't save the reel script for rendering."
+        }
       }
     }
 
@@ -839,7 +853,7 @@ async function persistSlot(admin: Admin, job: SlotJobRow, ctx: RunContext, p: Pr
       const jobId = written.reelJobId
       const scenes = p.reelScenes
       after(async () => {
-        await submitAutopilotReel({ brandId, scriptId, jobId, calendarEntryId: entry.id, scenes })
+        await submitAutopilotReel({ userId: job.user_id, brandId, scriptId, jobId, calendarEntryId: entry.id, scenes })
       })
     }
   } catch (err) {
@@ -863,6 +877,8 @@ async function revertCommittedSlot(admin: Admin, job: SlotJobRow, ctx: RunContex
   for (const [table, id] of deletes) {
     if (id) await db(table).delete().eq("id", id).then(() => undefined, () => undefined)
   }
+  // The reel video job is gone: the weekly reel it took is handed back.
+  if (written.reelTaken) await refundReelUsage(admin, job.user_id)
 
   if (ctx.pLimit !== null) {
     await refundGenerationUsage(admin, job.user_id, job.credit_cost)

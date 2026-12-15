@@ -11,13 +11,14 @@ export type ReelUsageCheckResult =
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
-export async function checkAndIncrementReelUsage(userId: string): Promise<ReelUsageCheckResult> {
+/** `client`: pass the admin client from background work (Autopilot) -- there's no signed-in request there. */
+export async function checkAndIncrementReelUsage(userId: string, client?: SupabaseClient<Database>): Promise<ReelUsageCheckResult> {
   if (isInternalUnlimited(userId)) {
     console.log(`[check-and-increment-reel-usage] internal unlimited bypass for ${userId}`)
     return { ok: true }
   }
 
-  const supabase = await createClient()
+  const supabase = client ?? await createClient()
 
   const { data: user, error } = await supabase
     .from("users")
@@ -85,11 +86,9 @@ export async function checkAndIncrementReelUsage(userId: string): Promise<ReelUs
 
 /**
  * Undoes checkAndIncrementReelUsage's charge — called when a reel video job
- * ends in total failure (no usable scene assets produced at all), so a
- * pro/agency user's weekly allowance isn't permanently spent on a video
- * that was never produced. Never call
- * this for a partial failure where a video still rendered — only for a
- * complete failure with nothing usable.
+ * fails at any step (no finished video), so a pro/agency user's weekly
+ * allowance is never spent on a video that was never produced
+ * (lib/video/reel-job-completion.ts, the video route, Autopilot).
  *
  * Takes the caller's own Supabase client rather than creating one via
  * createClient() — this is meant to be called from background work (e.g.
