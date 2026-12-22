@@ -1,7 +1,7 @@
 import crypto from "crypto"
 
 /**
- * The direct Instagram connector (Business Login for Instagram, no Zernio):
+ * The direct Instagram connector (Instagram API with Unified Login, no Zernio):
  * who may use it, its redirect URI, and the OAuth state that ties a
  * callback to the connect that started it.
  *
@@ -15,7 +15,7 @@ export function isInstagramDirectEnabled(userId: string): boolean {
   return ids.includes(userId)
 }
 
-/** Must match the redirect URI registered on the Instagram app exactly -- so no query string; the brand rides in the state. */
+/** Must match the redirect URL saved in the app's Unified Login configuration exactly -- so no query string; the brand rides in the state. */
 export function instagramDirectRedirectUri(appUrl: string): string {
   return `${appUrl.replace(/\/+$/, "")}/api/v1/social/instagram-direct/callback`
 }

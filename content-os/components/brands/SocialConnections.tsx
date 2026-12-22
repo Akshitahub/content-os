@@ -36,6 +36,7 @@ interface ConnectionStatus {
 const ERROR_MESSAGES: Record<string, string> = {
   oauth_denied: "Connection was cancelled.",
   token_exchange_failed: "Could not complete the connection. Please try again.",
+  no_instagram_account: "No Instagram account was shared. Connect again and choose your Instagram professional account.",
   no_boards: "No Pinterest board was found for your account. Create a board first, then try again.",
   server_error: "Something went wrong connecting your account. Please try again.",
   plan_restricted: "This platform is available on Pro and Agency plans. Upgrade to connect it.",

@@ -3,7 +3,7 @@ import { uploadMediaToStorage } from "@/lib/storage/upload-media"
 import { safeFetch } from "@/lib/web/safe-fetch"
 
 /**
- * Instagram's API with Instagram Login accepts only JPEG images. Our hosted
+ * The Instagram API accepts only JPEG images. Our hosted
  * renders are usually JPEG already (lib/storage/generated-image.ts), but a
  * PNG with real transparency, or a WebP upload, would fail at the container
  * step -- so anything that isn't JPEG is converted (quality 90, transparency

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { buildError, ErrorCodes } from "@/types/api"
-import { exchangeCode } from "@/lib/social/meta-instagram-client"
+import { exchangeCode, NO_INSTAGRAM_ACCOUNT_ERROR } from "@/lib/social/meta-instagram-client"
 import { encryptToken } from "@/lib/social/token-crypto"
 import { instagramDirectRedirectUri, isInstagramDirectEnabled, STATE_COOKIE, verifyConnectState } from "@/lib/social/instagram-direct"
 import { PLAN_LIMITS, type UserPlan } from "@/types/app"
@@ -90,7 +90,11 @@ export async function GET(request: Request) {
   const exchanged = await exchangeCode(code, instagramDirectRedirectUri(appUrl))
   if (!exchanged.ok) {
     console.error("[social/instagram-direct/callback] code exchange failed:", exchanged.error)
-    return redirectToBrand(appUrl, brandId, { ig_error: "token_exchange_failed" })
+    const noAccount = exchanged.error === NO_INSTAGRAM_ACCOUNT_ERROR
+    return redirectToBrand(appUrl, brandId, { ig_error: noAccount ? "no_instagram_account" : "token_exchange_failed" })
+  }
+  if (exchanged.otherAccountCount > 0) {
+    console.log(`[social/instagram-direct/callback] brand ${brandId}: ${exchanged.otherAccountCount + 1} Instagram accounts shared -- using the first (@${exchanged.username ?? exchanged.igUserId})`)
   }
 
   const encrypted = encryptToken(exchanged.token)
@@ -114,6 +118,7 @@ export async function GET(request: Request) {
     ig_business_account_id: exchanged.igUserId,
     ig_username: exchanged.username,
     access_token: encrypted.value,
+    // null for Unified Login's system-user token, which doesn't expire.
     token_expires_at: exchanged.expiresAt,
     last_refreshed_at: now,
     is_active: true,
@@ -139,7 +144,8 @@ export async function GET(request: Request) {
     action: "social.connect",
     targetType: "brand",
     targetId: brandId,
-    meta: { platform: "instagram", provider: "meta", ig_user_id: exchanged.igUserId, replaced_zernio_account_id: previous?.zernio_account_id ?? null },
+    // client_business_id: Meta's token management API needs it, should we ever revoke or rotate this token.
+    meta: { platform: "instagram", provider: "meta", login: "unified", ig_user_id: exchanged.igUserId, client_business_id: exchanged.clientBusinessId, replaced_zernio_account_id: previous?.zernio_account_id ?? null },
     ip: requestIp(request),
   })
   return redirectToBrand(appUrl, brandId, { ig_success: "1" })

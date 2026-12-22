@@ -1,12 +1,15 @@
 /**
- * Instagram API with Instagram Login (Business Login for Instagram) -- the
- * direct connector, no Zernio. Per Meta's docs:
- *   authorize      https://www.instagram.com/oauth/authorize
- *   short-lived    POST https://api.instagram.com/oauth/access_token -> { data: [{ access_token, user_id, permissions }] }
- *   long-lived     GET  https://graph.instagram.com/access_token?grant_type=ig_exchange_token (60 days)
- *   refresh        GET  https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token
- *                  (token at least 24h old and not yet expired)
+ * Instagram API with Unified Login -- the direct connector, no Zernio.
+ * Built on Facebook Login for Business: the client logs in with Instagram
+ * or Facebook, picks a business portfolio and the Instagram account to
+ * share, and we get a Business Integration System User Access Token that
+ * doesn't expire (the configuration says "Never"). Per Meta's docs:
+ *   login          https://www.facebook.com/dialog/oauth?client_id&config_id&redirect_uri&response_type=code
+ *   code exchange  GET  https://graph.facebook.com/v26.0/oauth/access_token (Meta app id + secret)
+ *   business id    GET  /me?fields=client_business_id
+ *   ig accounts    GET  /me/assigned_instagram_accounts?fields=id,username
  *   publishing     POST /{ig-user-id}/media -> GET /{container}?fields=status_code -> POST /{ig-user-id}/media_publish
+ * Everything runs on graph.facebook.com with the client's Instagram account id.
  *
  * Every function returns { ok: true, ... } | { ok: false, error } and never
  * throws. Tokens are never logged or put in an error: a failed provider
@@ -19,18 +22,15 @@
  */
 import { redactTokenFields } from "@/lib/social/oauth-log-safe"
 
-const GRAPH_VERSION = "v27.0"
-const GRAPH = `https://graph.instagram.com/${GRAPH_VERSION}`
-const AUTHORIZE_URL = "https://www.instagram.com/oauth/authorize"
-const SHORT_TOKEN_URL = "https://api.instagram.com/oauth/access_token"
-const LONG_TOKEN_URL = "https://graph.instagram.com/access_token"
-const REFRESH_URL = "https://graph.instagram.com/refresh_access_token"
+const GRAPH_VERSION = "v26.0"
+const GRAPH = `https://graph.facebook.com/${GRAPH_VERSION}`
+const LOGIN_URL = "https://www.facebook.com/dialog/oauth"
+const TOKEN_URL = `${GRAPH}/oauth/access_token`
 
-export const INSTAGRAM_SCOPES = [
-  "instagram_business_basic",
-  "instagram_business_content_publish",
-  "instagram_business_manage_insights",
-] as const
+// Permissions come from the Facebook Login for Business configuration
+// (META_INSTAGRAM_CONFIG_ID), not a scope parameter: instagram_basic,
+// instagram_content_publish, instagram_manage_insights and the required
+// instagram_manage_messages.
 
 /** Carousel children Instagram accepts. */
 export const CAROUSEL_MIN = 2
@@ -41,18 +41,20 @@ const POLL_CAP_MS = 60_000
 
 export type Fail = { ok: false; error: string }
 export type AuthorizeUrlResult = { ok: true; url: string } | Fail
-export type TokenResult = { ok: true; token: string; expiresAt: string } | Fail
-export type ExchangeResult = { ok: true; token: string; expiresAt: string; igUserId: string; username: string | null } | Fail
+/** expiresAt null: the token doesn't expire (system-user tokens). */
+export type ExchangeResult = { ok: true; token: string; expiresAt: string | null; igUserId: string; username: string | null; clientBusinessId: string | null; otherAccountCount: number } | Fail
 export type PublishResult = { ok: true; mediaId: string; permalink: string | null } | Fail
 export type PublishingLimitResult = { ok: true; quotaUsage: number; quotaTotal: number | null; quotaDurationSeconds: number | null } | Fail
 
 type Json = Record<string, unknown>
 
-function appCredentials(): { ok: true; appId: string; appSecret: string } | Fail {
-  const appId = process.env.INSTAGRAM_APP_ID
-  const appSecret = process.env.INSTAGRAM_APP_SECRET
-  if (!appId || !appSecret) return { ok: false, error: "Instagram direct connection is not configured" }
-  return { ok: true, appId, appSecret }
+/** The Meta app id and secret (not an Instagram app id), plus the login configuration id. */
+function appCredentials(): { ok: true; appId: string; appSecret: string; configId: string } | Fail {
+  const appId = process.env.META_APP_ID
+  const appSecret = process.env.META_APP_SECRET
+  const configId = process.env.META_INSTAGRAM_CONFIG_ID
+  if (!appId || !appSecret || !configId) return { ok: false, error: "Instagram direct connection is not configured" }
+  return { ok: true, appId, appSecret, configId }
 }
 
 /** Meta's error message from a body ({ error: { message } } or { error_message }), else a status line. */
@@ -92,9 +94,10 @@ function withQuery(base: string, params: Record<string, string>): string {
   return url.toString()
 }
 
-function expiresAtFrom(json: Json): string {
-  const seconds = typeof json.expires_in === "number" ? json.expires_in : 60 * 24 * 3600
-  return new Date(Date.now() + seconds * 1000).toISOString()
+/** A token's expiry from expires_in, or null when Meta sends none (a token that doesn't expire). */
+function expiresAtFrom(json: Json): string | null {
+  const seconds = typeof json.expires_in === "number" && json.expires_in > 0 ? json.expires_in : null
+  return seconds ? new Date(Date.now() + seconds * 1000).toISOString() : null
 }
 
 // ── Login ─────────────────────────────────────────────────────
@@ -104,62 +107,56 @@ export function buildAuthorizeUrl(state: string, redirectUri: string): Authorize
   if (!creds.ok) return creds
   return {
     ok: true,
-    url: withQuery(AUTHORIZE_URL, {
+    url: withQuery(LOGIN_URL, {
       client_id: creds.appId,
+      config_id: creds.configId,
       redirect_uri: redirectUri,
       response_type: "code",
-      scope: INSTAGRAM_SCOPES.join(","),
       state,
     }),
   }
 }
 
-/** The ?code= from the redirect -> a long-lived (60-day) token and the account it's for. */
+/** The client finished login without sharing an Instagram account. */
+export const NO_INSTAGRAM_ACCOUNT_ERROR = "No Instagram account was shared with SocioPosts"
+
+/**
+ * The ?code= from the redirect -> the token, the Instagram account the
+ * client chose to share, and their business id. If they shared more than
+ * one account, the first is used (otherAccountCount says how many were left).
+ */
 export async function exchangeCode(code: string, redirectUri: string): Promise<ExchangeResult> {
   const creds = appCredentials()
   if (!creds.ok) return creds
-  // Instagram appends "#_" to the code in the redirect.
-  const cleanCode = code.replace(/#_$/, "")
 
-  const short = await request("exchangeCode: short-lived", SHORT_TOKEN_URL, form({
+  const exchanged = await request("exchangeCode: token", withQuery(TOKEN_URL, {
     client_id: creds.appId,
     client_secret: creds.appSecret,
-    grant_type: "authorization_code",
     redirect_uri: redirectUri,
-    code: cleanCode,
+    code,
   }))
-  if (!short.ok) return short
-  // Documented as { data: [{ ... }] }; older responses were flat.
-  const first = (Array.isArray(short.json.data) ? short.json.data[0] : short.json) as Json | undefined
-  const shortToken = typeof first?.access_token === "string" ? first.access_token : null
-  if (!shortToken) return { ok: false, error: "Instagram returned no access token" }
+  if (!exchanged.ok) return exchanged
+  const token = typeof exchanged.json.access_token === "string" ? exchanged.json.access_token : null
+  if (!token) return { ok: false, error: "Meta returned no access token" }
 
-  const long = await request("exchangeCode: long-lived", withQuery(LONG_TOKEN_URL, {
-    grant_type: "ig_exchange_token",
-    client_secret: creds.appSecret,
-    access_token: shortToken,
-  }))
-  if (!long.ok) return long
-  const token = typeof long.json.access_token === "string" ? long.json.access_token : null
-  if (!token) return { ok: false, error: "Instagram returned no long-lived token" }
+  const [me, accounts] = await Promise.all([
+    request("exchangeCode: me", withQuery(`${GRAPH}/me`, { fields: "client_business_id", access_token: token })),
+    request("exchangeCode: instagram accounts", withQuery(`${GRAPH}/me/assigned_instagram_accounts`, { fields: "id,username", access_token: token })),
+  ])
+  if (!accounts.ok) return accounts
+  const rows = (Array.isArray(accounts.json.data) ? accounts.json.data : []) as Json[]
+  const first = rows.find((r) => r.id != null)
+  if (!first) return { ok: false, error: NO_INSTAGRAM_ACCOUNT_ERROR }
 
-  // The professional account id publishing uses, and its handle.
-  const me = await request("exchangeCode: me", withQuery(`${GRAPH}/me`, { fields: "user_id,username", access_token: token }))
-  const fallbackId = first?.user_id != null ? String(first.user_id) : null
-  const igUserId = me.ok && me.json.user_id != null ? String(me.json.user_id) : fallbackId
-  if (!igUserId) return { ok: false, error: me.ok ? "Instagram returned no account id" : me.error }
-  const username = me.ok && typeof me.json.username === "string" ? me.json.username : null
-
-  return { ok: true, token, expiresAt: expiresAtFrom(long.json), igUserId, username }
-}
-
-/** A fresh 60 days for a long-lived token (it must be at least 24h old and unexpired). */
-export async function refreshLongLivedToken(token: string): Promise<TokenResult> {
-  const r = await request("refreshLongLivedToken", withQuery(REFRESH_URL, { grant_type: "ig_refresh_token", access_token: token }))
-  if (!r.ok) return r
-  const fresh = typeof r.json.access_token === "string" ? r.json.access_token : null
-  if (!fresh) return { ok: false, error: "Instagram returned no refreshed token" }
-  return { ok: true, token: fresh, expiresAt: expiresAtFrom(r.json) }
+  return {
+    ok: true,
+    token,
+    expiresAt: expiresAtFrom(exchanged.json),
+    igUserId: String(first.id),
+    username: typeof first.username === "string" ? first.username : null,
+    clientBusinessId: me.ok && me.json.client_business_id != null ? String(me.json.client_business_id) : null,
+    otherAccountCount: Math.max(0, rows.length - 1),
+  }
 }
 
 // ── Publishing ────────────────────────────────────────────────
@@ -257,7 +254,7 @@ export async function getPublishingLimit(igUserId: string, token: string): Promi
   }
 }
 
-// ── Reading (insights scope: instagram_business_manage_insights) ──────────
+// ── Reading (insights permission: instagram_manage_insights) ──────────
 
 export interface MetaMediaInsights {
   reach: number | null
@@ -426,9 +423,8 @@ export async function getFollowerHistory(igUserId: string, token: string, since:
 }
 
 /**
- * Media the account is tagged in (the /tags edge). Meta documents this edge
- * for Facebook Login; with Instagram Login it may be refused -- that comes
- * back as { ok: false } like any other error.
+ * Media the account is tagged in (the /tags edge, on graph.facebook.com).
+ * A refusal comes back as { ok: false } like any other error.
  */
 export async function listTaggedMedia(igUserId: string, token: string, limit = 50): Promise<{ ok: true; items: MetaTaggedMedia[] } | Fail> {
   const r = await request("listTaggedMedia", withQuery(`${GRAPH}/${encodeURIComponent(igUserId)}/tags`, {

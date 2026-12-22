@@ -25,14 +25,16 @@ const REQUIRED_ENV_VARS = [
  * them. The direct Instagram connector (lib/social/meta-instagram-client.ts,
  * lib/social/token-crypto.ts):
  *   SOCIAL_TOKEN_KEY          32 random bytes, base64 -- encrypts stored tokens
- *   INSTAGRAM_APP_ID          Instagram app id (Business Login for Instagram)
- *   INSTAGRAM_APP_SECRET      its secret
+ *   META_APP_ID               Meta app id (Instagram API with Unified Login)
+ *   META_APP_SECRET           its app secret (App settings > Basic)
+ *   META_INSTAGRAM_CONFIG_ID  the Facebook Login for Business configuration id
  *   INSTAGRAM_DIRECT_USER_IDS comma-separated user ids who connect directly
  */
 export const OPTIONAL_ENV_VARS = [
   "SOCIAL_TOKEN_KEY",
-  "INSTAGRAM_APP_ID",
-  "INSTAGRAM_APP_SECRET",
+  "META_APP_ID",
+  "META_APP_SECRET",
+  "META_INSTAGRAM_CONFIG_ID",
   "INSTAGRAM_DIRECT_USER_IDS",
 ] as const
 
