@@ -58,6 +58,8 @@ async function main() {
     assert.equal(url.searchParams.get("redirect_uri"), REDIRECT)
     assert.equal(url.searchParams.get("response_type"), "code")
     assert.equal(url.searchParams.get("state"), "signed.state")
+    assert.equal(url.searchParams.get("override_default_response_type"), "true")
+    assert.equal(url.searchParams.get("prompt"), "login")
     assert.equal(url.searchParams.get("scope"), null, "permissions come from the configuration, not a scope")
   })
 

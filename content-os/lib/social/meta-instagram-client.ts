@@ -109,12 +109,18 @@ export function buildAuthorizeUrl(state: string, redirectUri: string): Authorize
   if (!creds.ok) return creds
   return {
     ok: true,
+    // As the dashboard's Login URL builds it: override_default_response_type
+    // makes Meta honour response_type=code, prompt=login always offers both
+    // the Instagram and the Facebook login. (Its display=popup is left out:
+    // we open the login as a full page.)
     url: withQuery(LOGIN_URL, {
       client_id: creds.appId,
       config_id: creds.configId,
+      override_default_response_type: "true",
       redirect_uri: redirectUri,
       response_type: "code",
       state,
+      prompt: "login",
     }),
   }
 }
