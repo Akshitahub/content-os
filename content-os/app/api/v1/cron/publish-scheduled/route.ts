@@ -104,6 +104,9 @@ async function isBrandPaused(admin: AdminClient, brandId: string): Promise<boole
   return !!data?.autopost_paused_at
 }
 
+/** Unified Login tokens don't expire, so a refused token means the client took SocioPosts' access away. */
+const TOKEN_REVOKED_REASON = "Instagram access was removed -- reconnect"
+
 /**
  * A direct Instagram connection (provider 'meta') whose token can't be used:
  * the entry is marked missed straight away (retrying won't help) and the
@@ -151,7 +154,7 @@ async function markPublished(admin: AdminClient, entry: CalendarEntryRow, platfo
 async function publishViaMeta(
   admin: AdminClient,
   entry: CalendarEntryRow,
-  account: { igUserId: string; token: string },
+  account: { igUserId: string; token: string; connectionId: string },
   media: { platformData: Record<string, unknown>; caption: string; isStory: boolean; isCarousel: boolean; isVideo: boolean; imageUrl: string | null; imageUrls: string[] | null; videoUrl: string | null }
 ): Promise<"published" | "failed"> {
   const { platformData, caption, isStory, isCarousel, isVideo } = media
@@ -175,6 +178,7 @@ async function publishViaMeta(
     for (let i = 0; i < jpegUrls.length; i++) {
       const frame = await publishStory(account.igUserId, account.token, { imageUrl: jpegUrls[i]! })
       if (!frame.ok) {
+        if (frame.tokenInvalid) return await failForReconnect(admin, entry, account.connectionId, TOKEN_REVOKED_REASON)
         console.error(
           `[cron/publish-scheduled] entry ${entry.id}: story sequence publish failed at slide ${i + 1}/${jpegUrls.length} (${mediaIds.length} published, via meta) — ${frame.error}`
         )
@@ -204,6 +208,7 @@ async function publishViaMeta(
       : await publishImage(account.igUserId, account.token, { imageUrl: jpegUrls[0]!, caption })
 
   if (!result.ok) {
+    if (result.tokenInvalid) return await failForReconnect(admin, entry, account.connectionId, TOKEN_REVOKED_REASON)
     console.error(`[cron/publish-scheduled] entry ${entry.id}: publish failed (via meta) — ${result.error}`)
     return await recordFailure(admin, entry, result.error)
   }
@@ -249,7 +254,7 @@ async function processEntry(admin: AdminClient, entry: CalendarEntryRow): Promis
   // Instagram connected directly (provider 'meta', lib/social/meta-instagram-client.ts):
   // we hold its token, so it needs the account id and a usable, unexpired token.
   const isMeta = entry.platform === "instagram" && connection.provider === "meta"
-  let metaAccount: { igUserId: string; token: string } | null = null
+  let metaAccount: { igUserId: string; token: string; connectionId: string } | null = null
   if (isMeta) {
     if (!connection.ig_business_account_id || !connection.access_token) {
       console.error(`[cron/publish-scheduled] entry ${entry.id}: brand ${entry.brand_id}'s direct instagram connection is missing its account id or token`)
@@ -263,7 +268,7 @@ async function processEntry(admin: AdminClient, entry: CalendarEntryRow): Promis
       console.error(`[cron/publish-scheduled] entry ${entry.id}: couldn't decrypt the instagram token: ${token.error}`)
       return await failForReconnect(admin, entry, connection.id, "Instagram connection can't be used -- reconnect")
     }
-    metaAccount = { igUserId: connection.ig_business_account_id, token: token.value }
+    metaAccount = { igUserId: connection.ig_business_account_id, token: token.value, connectionId: connection.id }
   }
 
   // Every remaining platform (instagram/threads/pinterest/linkedin/youtube/

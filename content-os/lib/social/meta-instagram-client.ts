@@ -39,7 +39,8 @@ export const CAROUSEL_MAX = 20
 /** How long a container may take to process before we give up (ms). */
 const POLL_CAP_MS = 60_000
 
-export type Fail = { ok: false; error: string }
+/** tokenInvalid: Meta refused the token itself (OAuthException 190) -- the client removed access, so they must reconnect. */
+export type Fail = { ok: false; error: string; tokenInvalid?: true }
 export type AuthorizeUrlResult = { ok: true; url: string } | Fail
 /** expiresAt null: the token doesn't expire (system-user tokens). */
 export type ExchangeResult = { ok: true; token: string; expiresAt: string | null; igUserId: string; username: string | null; clientBusinessId: string | null; otherAccountCount: number } | Fail
@@ -79,7 +80,8 @@ async function request(label: string, url: string, init?: RequestInit): Promise<
   const json = (await res.json().catch(() => null)) as Json | null
   if (!res.ok || !json || json.error) {
     console.error(`[meta-instagram] ${label} failed (status ${res.status}):`, JSON.stringify(redactTokenFields(json)))
-    return { ok: false, error: errorFrom(json, res.status) }
+    const code = json?.error && typeof json.error === "object" ? (json.error as Json).code : undefined
+    return code === 190 ? { ok: false, error: errorFrom(json, res.status), tokenInvalid: true } : { ok: false, error: errorFrom(json, res.status) }
   }
   return { ok: true, json }
 }

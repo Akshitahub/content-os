@@ -40,11 +40,13 @@ globalThis.fetch = (async (input: string | URL) => {
   }
   if (url.pathname === "/v26.0/me") return json({ id: "app-scoped-1", client_business_id: "123456789" })
   if (url.pathname === "/v26.0/me/assigned_instagram_accounts") return json({ data: accounts })
+  if (url.pathname === "/v26.0/revoked-ig/media") return json({ error: { message: "Error validating access token: The user has not authorized application.", type: "OAuthException", code: 190 } }, 400)
+  if (url.pathname === "/v26.0/busy-ig/media") return json({ error: { message: "Media upload failed", code: 9004 } }, 400)
   return json({ error: { message: `unexpected ${url.pathname}` } }, 404)
 }) as typeof fetch
 
 async function main() {
-  const { buildAuthorizeUrl, exchangeCode, NO_INSTAGRAM_ACCOUNT_ERROR } = await import("../lib/social/meta-instagram-client")
+  const { buildAuthorizeUrl, exchangeCode, publishImage, NO_INSTAGRAM_ACCOUNT_ERROR } = await import("../lib/social/meta-instagram-client")
 
   await test("the login URL is Facebook's dialog with the Meta app id, config id, redirect URL and state", () => {
     const r = buildAuthorizeUrl("signed.state", REDIRECT)
@@ -111,6 +113,15 @@ async function main() {
     const r = buildAuthorizeUrl("s", REDIRECT)
     assert.ok(!r.ok)
     process.env.META_INSTAGRAM_CONFIG_ID = "1189288040419140"
+  })
+
+  await test("a revoked token (OAuthException 190) is flagged so publishing asks for a reconnect", async () => {
+    const r = await publishImage("revoked-ig", TOKEN, { imageUrl: "https://cdn/x.jpg", caption: "hi" })
+    assert.ok(!r.ok)
+    assert.equal(r.tokenInvalid, true)
+    const other = await publishImage("busy-ig", TOKEN, { imageUrl: "https://cdn/x.jpg", caption: "hi" })
+    assert.ok(!other.ok)
+    assert.equal(other.tokenInvalid, undefined, "any other error stays a normal, retryable failure")
   })
 
   await test("the token and app secret never appear in a log line", () => {
