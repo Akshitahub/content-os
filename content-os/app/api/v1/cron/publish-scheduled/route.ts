@@ -47,6 +47,36 @@ function isAuthorized(request: Request): boolean {
   return searchParams.get("secret") === secret
 }
 
+/** How long a claim holds a post: longer than this route's 300s limit. */
+const CLAIM_LEASE_MS = 10 * 60 * 1000
+
+/**
+ * Takes a due post for this run only (calendar_entries.publish_claimed_at,
+ * 076_publish_claim_and_cron.sql): the Supabase timer and the GitHub backup
+ * can overlap, and without this the same post could go out twice. A claim
+ * older than the lease (a crashed run) can be taken again. Before the
+ * column exists, every post counts as claimed (the old behaviour).
+ */
+async function claimEntry(admin: AdminClient, entryId: string): Promise<boolean> {
+  const now = new Date()
+  const cutoff = new Date(now.getTime() - CLAIM_LEASE_MS).toISOString()
+  const { data, error } = await calendarEntriesTable(admin)
+    .update({ publish_claimed_at: now.toISOString() })
+    .eq("id", entryId)
+    .eq("status", "scheduled")
+    .or(`publish_claimed_at.is.null,publish_claimed_at.lt.${cutoff}`)
+    .select("id") as { data: { id: string }[] | null; error: { message: string; code?: string } | null }
+  if (error) {
+    if (error.code === "42703" || /publish_claimed_at/.test(error.message)) {
+      console.error("[cron/publish-scheduled] publish_claimed_at is missing -- run 076_publish_claim_and_cron.sql; publishing without a claim")
+      return true
+    }
+    console.error(`[cron/publish-scheduled] entry ${entryId}: claim failed, leaving it for the next run:`, error.message)
+    return false
+  }
+  return (data?.length ?? 0) > 0
+}
+
 function sleep(ms: number) {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
@@ -638,6 +668,12 @@ export async function GET(request: Request) {
   }
 
   await runWithConcurrency(publishable, async (entry) => {
+    // Another run already has it (or it changed since this run read it).
+    if (!(await claimEntry(admin, entry.id))) {
+      summary.skipped++
+      console.log(`[cron/publish-scheduled] entry ${entry.id}: claimed by another run -- skipped`)
+      return
+    }
     summary.processed++
     try {
       const result = await processEntry(admin, entry)
