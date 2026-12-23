@@ -1,4 +1,4 @@
-import { isLifestyleTemplate, postImageFromBrandPhoto, prefersCustomerPhoto } from "@/lib/ai/catalogue-photos"
+import { postImageFromBrandPhoto, prefersCustomerPhoto } from "@/lib/ai/catalogue-photos"
 import { photoCredit, withCreditLine } from "@/lib/photo-credit"
 import { recordGeneratedSubjects } from "@/lib/image/subject-boxes"
 import { NextResponse } from "next/server"
@@ -6,7 +6,12 @@ import { noteGenerationBrand } from "@/lib/ai/provider-fallback"
 import { createClient, createAdminClient } from "@/lib/supabase/server"
 import { getISTDateString } from "@/lib/utils/ist"
 import { checkAndIncrementUsage, refundGenerationUsage, logGenerationOutcome } from "@/lib/usage/check-and-increment-usage"
-import { POST as POST_CREDIT_COST } from "@/lib/usage/credit-costs"
+// Text only (2026-12-23): the daily draft is made without being asked, so it
+// no longer generates an AI image (~₹5.4 each, charged as 5 credits whether
+// the user used the draft or not). It charges one text credit; its picture is
+// the brand's own photo when one fits, else none -- the user adds an AI image
+// from Create if they want one.
+import { HOOK_OR_CAPTION as DRAFT_CREDIT_COST } from "@/lib/usage/credit-costs"
 import { attemptsCostUsd } from "@/lib/ai/post-image-pipeline"
 import { UsageCarryingError, addTextUsage, sumCostUsd, type TextUsage } from "@/lib/ai/pricing"
 import { autoPickColorTheme, autoPickableThemes, resolveColorThemes } from "@/lib/design/color-themes"
@@ -129,7 +134,7 @@ async function handlePost(request: Request, timer: GenerationTimer) {
     return NextResponse.json({ data: draft })
   }
 
-  const usageCheck = await checkAndIncrementUsage(user.id, POST_CREDIT_COST, FEATURE)
+  const usageCheck = await checkAndIncrementUsage(user.id, DRAFT_CREDIT_COST, FEATURE)
   if (!usageCheck.ok) {
     await insertFailedRow(supabase, brand.id, today)
     const code = usageCheck.status === 429 ? ErrorCodes.USAGE_LIMIT_EXCEEDED : ErrorCodes.INTERNAL_ERROR
@@ -234,47 +239,61 @@ async function handlePost(request: Request, timer: GenerationTimer) {
       label: "daily draft", format: "post", preferUgc: prefersCustomerPhoto(caption.suggested_template),
     }))[0] ?? null
 
-    // No captionText -- a clean text-free base; the designed post is drawn
-    // on it below (lib/image/post-design.ts).
-    const imageResult = await timer.step("image", withDeadline(postImageFromBrandPhoto({
-      artDirection,
-      visualBrief: caption.visual ?? undefined,
-      imagePrompt,
-      brandNiche: brand.niche,
-      targetAudience: brand.target_audience,
-      template: (caption.suggested_template as PostTemplateId) || DEFAULT_POST_TEMPLATE_ID,
-      colorTheme,
-      captionText: undefined,
-      logoUrl: brand.logo_url,
-      plan,
-      isInternalUnlimitedUser: isInternalUnlimited(user.id),
-      productImageUrl: null,
-      aspectRatio: "4:5",
-    }, brandPhoto?.url ?? null, { lifestyle: brandPhoto?.source !== "ugc" && isLifestyleTemplate(caption.suggested_template), label: "daily draft" }), requestStartedAt + ROUTE_DEADLINE_MS - Date.now(), "daily draft image"))
-    imageProvider = imageResult.attempts[imageResult.attempts.length - 1]?.provider ?? null
-    costUsd = sumCostUsd(costUsd, attemptsCostUsd(imageResult.attempts))
-    if (!imageResult.success) throw new Error(imageResult.error)
+    // The brand's own photo only (lifestyle: false -- a catalogue shot is
+    // never turned into an AI scene), so no AI image is ever billed here.
+    // No fitting photo = a text-only draft.
+    const makeDraftImage = async (): Promise<string | null> => {
+      if (!brandPhoto) return null
+      // No captionText -- a clean text-free base; the designed post is drawn
+      // on it below (lib/image/post-design.ts).
+      const imageResult = await timer.step("image", withDeadline(postImageFromBrandPhoto({
+        artDirection,
+        visualBrief: caption.visual ?? undefined,
+        imagePrompt,
+        brandNiche: brand.niche,
+        targetAudience: brand.target_audience,
+        template: (caption.suggested_template as PostTemplateId) || DEFAULT_POST_TEMPLATE_ID,
+        colorTheme,
+        captionText: undefined,
+        logoUrl: brand.logo_url,
+        plan,
+        isInternalUnlimitedUser: isInternalUnlimited(user.id),
+        productImageUrl: null,
+        aspectRatio: "4:5",
+        brandPhotoOnly: true,
+      }, brandPhoto.url, { lifestyle: false, label: "daily draft" }), requestStartedAt + ROUTE_DEADLINE_MS - Date.now(), "daily draft image"))
+      imageProvider = imageResult.attempts[imageResult.attempts.length - 1]?.provider ?? null
+      costUsd = sumCostUsd(costUsd, attemptsCostUsd(imageResult.attempts))
+      if (!imageResult.success) throw new Error(imageResult.error)
 
-    // Same storage upload as app/api/v1/ai/post-image/generate/route.ts --
-    // admin client since storage RLS expects the path to start with the
-    // user's own auth uid, which brand ownership is already verified
-    // above.
-    const image = await prepareGeneratedImage(imageResult.buffer, imageResult.mimeType, "dashboard/generate-daily-draft")
-    const storagePath = `${user.id}/${brand.id}/${Date.now()}-${crypto.randomUUID()}.${image.ext}`
-    const { error: uploadError } = await admin.storage
-      .from(BUCKET)
-      .upload(storagePath, image.buffer, { contentType: image.mimeType, upsert: false })
-    if (uploadError) throw new Error(uploadError.message)
-    const { data: publicUrlData } = admin.storage.from(BUCKET).getPublicUrl(storagePath)
-    // Where its subject is, found once now, so text is never set on it (lib/image/subject-boxes.ts).
-    await recordGeneratedSubjects(publicUrlData.publicUrl, image.buffer)
-    // The post as designed (its words in the frame language); a failed
-    // render keeps the clean image.
-    const designed = await designAndUploadPost(brand, publicUrlData.publicUrl, {
-      ...caption, template: caption.suggested_template, hasProduct: false,
-      fallbackWords: [caption.suggested_overlay_text, hook.hook_text],
-    }, "daily draft")
-    const draftImageUrl = designed?.imageUrl ?? publicUrlData.publicUrl
+      // Same storage upload as app/api/v1/ai/post-image/generate/route.ts --
+      // admin client since storage RLS expects the path to start with the
+      // user's own auth uid, which brand ownership is already verified
+      // above.
+      const image = await prepareGeneratedImage(imageResult.buffer, imageResult.mimeType, "dashboard/generate-daily-draft")
+      const storagePath = `${user.id}/${brand.id}/${Date.now()}-${crypto.randomUUID()}.${image.ext}`
+      const { error: uploadError } = await admin.storage
+        .from(BUCKET)
+        .upload(storagePath, image.buffer, { contentType: image.mimeType, upsert: false })
+      if (uploadError) throw new Error(uploadError.message)
+      const { data: publicUrlData } = admin.storage.from(BUCKET).getPublicUrl(storagePath)
+      // Where its subject is, found once now, so text is never set on it (lib/image/subject-boxes.ts).
+      await recordGeneratedSubjects(publicUrlData.publicUrl, image.buffer)
+      // The post as designed (its words in the frame language); a failed
+      // render keeps the clean image.
+      const designed = await designAndUploadPost(brand, publicUrlData.publicUrl, {
+        ...caption, template: caption.suggested_template, hasProduct: false,
+        fallbackWords: [caption.suggested_overlay_text, hook.hook_text],
+      }, "daily draft")
+      return designed?.imageUrl ?? publicUrlData.publicUrl
+    }
+    let draftImageUrl: string | null = null
+    try {
+      draftImageUrl = await makeDraftImage()
+    } catch (err) {
+      // The text is the draft; a failed picture doesn't fail it.
+      console.error("[dashboard/generate-daily-draft] brand-photo image failed, keeping the text-only draft:", err instanceof Error ? err.message : err)
+    }
     // A customer's photo is credited in the caption ("📸 @handle").
     caption.caption_text = withCreditLine(caption.caption_text, photoCredit(brandPhoto))
 
@@ -309,7 +328,7 @@ async function handlePost(request: Request, timer: GenerationTimer) {
       costUsd = sumCostUsd(costUsd, err.costUsd)
     }
     await recordOutcome(false, err instanceof Error ? err.message : "Unknown error")
-    await refundGenerationUsage(supabase, user.id, POST_CREDIT_COST, usageCheck.logId)
+    await refundGenerationUsage(supabase, user.id, DRAFT_CREDIT_COST, usageCheck.logId)
     await insertFailedRow(supabase, brand.id, today)
     const timedOut = err instanceof DeadlineExceededError
     return NextResponse.json(

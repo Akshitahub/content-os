@@ -379,11 +379,17 @@ export function withoutTextBans(guard: string): string {
     .replace(/no letters or numbers, /g, "")
 }
 
-export const POST_IMAGE_QUALITY_AND_NEGATIVE_GUARD = "no text, no watermarks, no logos, no illegible text or symbols, no social media UI elements, no usernames or @handles, no URLs or website addresses, no 'link in bio' or similar caption-style text, no fake app interface elements, if any people are shown: exactly two arms and two hands per person, five fingers per hand, no extra or duplicated limbs, no merged or fused body parts, no distorted or extra fingers, anatomically normal human proportions, natural hand positioning, authentic unretouched skin texture with natural imperfections, not a 3D render, not CGI, not a digital illustration, not an AI-generated look, avoid airbrushed or over-smoothed skin, avoid plastic or waxy-looking surfaces, avoid unnaturally perfect symmetry, no blemishes, no visual artifacts, no compression artifacts, no random marks or smudges, no color banding, clean unmarked surface, the main subject rendered in crisp sharp focus with clearly resolved fine detail, not soft, hazy, or out of focus, ultra-high-resolution 8K quality, professionally composed and lit, modern and elevated editorial aesthetic, visually striking and scroll-stopping, on-trend for 2026 social media, tightly grounded in and relevant to the specific scene described above, no generic or unrelated stock-photo filler"
-// The candid photo version: the same anatomy / artifact / no-text guards,
-// minus the glossy "8K, professionally lit, editorial" finish that pulls the
-// image back toward a stock product shot.
-export const CANDID_QUALITY_AND_NEGATIVE_GUARD = POST_IMAGE_QUALITY_AND_NEGATIVE_GUARD.replace(", ultra-high-resolution 8K quality, professionally composed and lit, modern and elevated editorial aesthetic, visually striking and scroll-stopping", ", looks like a real photo a customer would post")
+// Short on purpose (2026-12-23): the old guard was ~1,000 characters of
+// "no X" items plus contradictions ("authentic, unretouched, like a customer
+// photo" next to "8K, professionally lit, scroll-stopping"), which drowned
+// the scene and pulled every image toward generic stock. The scene itself
+// (the creative concept) is what makes an image good; this only keeps the
+// hard bans: words / UI the image model hallucinates, and anatomy.
+const TEXT_AND_UI_BANS = "no text, no illegible text or symbols, no 'link in bio' or similar caption-style text, no watermarks, no logos, no usernames or @handles, no URLs, no fake app interface elements"
+const ANATOMY_GUARD = "any person has normal anatomy: two arms, two hands, five fingers per hand"
+export const POST_IMAGE_QUALITY_AND_NEGATIVE_GUARD = `${TEXT_AND_UI_BANS}, ${ANATOMY_GUARD}, natural textures, not a 3D render or CGI look, the main subject in sharp focus, clean polished commercial finish`
+// The candid photo version: the same bans, with a real-photo finish instead of a polished one.
+export const CANDID_QUALITY_AND_NEGATIVE_GUARD = `${TEXT_AND_UI_BANS}, ${ANATOMY_GUARD}, natural skin and textures, not a 3D render or CGI look, the main subject in sharp focus, looks like a real photo a customer would post`
 
 // Now that the target canvas is 4:5 portrait (see PORTRAIT_DIMENSIONS
 // above), Instagram's profile-grid preview crops it further to 3:4 — tighter
@@ -652,6 +658,9 @@ export interface GeneratePostImageOptions {
    * photo goes through the same text-style / compositing / resize steps.
    * Unreachable = generated as usual. */
   brandPhotoUrl?: string | null
+  /** Never generate an AI image: an unreachable brand photo fails instead
+   * (the daily draft, which no one asked for, must never bill an image). */
+  brandPhotoOnly?: boolean
   /** Client-chosen aspect ratio (generatePostImageSchema's aspectRatio) —
    * only actually changes the output when there's no text overlay
    * (captionText empty). See resolvePostImageDimensions and the
@@ -891,6 +900,7 @@ export async function generatePostImage(rawOptions: GeneratePostImageOptions): P
   const brief = options.visualBrief
   // A brand photo is a photograph -- never the editorial graphic look.
   const brandPhoto = options.brandPhotoUrl && !editorial ? await download(options.brandPhotoUrl) : null
+  if (options.brandPhotoOnly && !brandPhoto) return { success: false, error: "The brand photo couldn't be used (no AI image for this request).", attempts: [] }
   if (options.brandPhotoUrl && !brandPhoto) console.error("[post-image-pipeline] brand photo unreachable -- generating an image instead")
   const result = brandPhoto
     ? { success: true as const, buffer: brandPhoto, mimeType: "image/jpeg", provider: "brand_photo" as const, attempts: [] as ImageGenerationAttempt[], split: undefined }

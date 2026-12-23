@@ -64,6 +64,10 @@ export interface ConceptInput {
   angle?: string | null
   hook: string
   caption?: string | null
+  /** What the user typed themselves ("What do you want to post"): the post
+   * must be about this, occasion included -- the hook and caption are the
+   * AI's rewording of it and can water it down. */
+  brief?: string | null
   format: ConceptFormat
   /** Slides / frames: which one this is. */
   role?: "hook" | "cta" | "body" | null
@@ -117,6 +121,8 @@ Rules:
 - One photographable frame: ONE subject, ONE action, ONE moment -- who is in it, doing what, at what instant.${textSpace ? `\n- This is a slide with words on it: ${TEXT_SPACE_RULE}.` : ""}
 - People only when they serve the story, and then the brand's own audience (who they are comes from the brand and audience above, never a fixed default). Product-only concepts are fine when the product is the story.
 - Only products, claims and facts from the brand context and the copy -- never invent an offer, number or result.
+- The user's own brief, when given, is what the post is about: the concept shows THAT, not a generic moment near it.
+- An occasion -- a festival, holiday, season, date or event named in the brief, hook or caption (Christmas, Christmas Eve, New Year, Diwali, Holi, Eid, Rakhi, Valentine's Day, monsoon, a sale day) -- must be unmistakable in the frame itself, through specific real cues of that occasion (Christmas: a lit tree, fairy lights, wrapped gifts, red and green; Diwali: diyas, rangoli, marigolds), never only in the words. A concept that could be any ordinary day fails.
 ${allowText
     ? `- "in_scene_text": ONLY for the in-scene text device, or direct address with a sign or prop: the exact words printed on that real object (max ${IN_SCENE_TEXT_MAX_WORDS} plain, common words -- no brand-new spellings, names or jargon -- spelled correctly, no @handles or URLs). Otherwise null.`
     : `- "in_scene_text": always null (this format's words are added on top).`}
@@ -135,6 +141,7 @@ function conceptUserPrompt(input: ConceptInput, feedback: string | null): string
     `Content angle: ${angle}`,
     `Hook: ${input.hook}`,
   ]
+  if (input.brief?.trim()) lines.splice(2, 0, `The user's own brief (what this post is about): ${input.brief.trim().slice(0, 600)}`)
   if (input.caption?.trim()) lines.push(`Caption: ${input.caption.trim().slice(0, 1200)}`)
   if (input.product) {
     lines.push(`Product: ${input.product.name}${input.product.description ? ` -- ${input.product.description.slice(0, 300)}` : ""}`)
@@ -266,6 +273,8 @@ ${buildBrandContext(brand)}
 Score each concept 1-10 on each criterion:
 ${criteriaList()}
 
+A concept that ignores the user's brief, or shows an ordinary day when the brief, hook or caption names an occasion (a festival, holiday, season or event), scores at most 4 on every criterion -- say so in its reasons.
+
 Give up to 3 short reasons per concept (what holds it back).
 
 Respond with valid JSON only, no markdown:
@@ -273,7 +282,7 @@ Respond with valid JSON only, no markdown:
           },
           {
             role: "user",
-            content: `Hook: ${input.hook}\n${input.caption?.trim() ? `Caption: ${input.caption.trim().slice(0, 800)}\n` : ""}Concepts:\n${concepts.map((c, i) => `${i + 1}. [${c.device}] ${c.story} (hook: ${c.hook}; feeling: ${c.emotion})`).join("\n")}`,
+            content: `${input.brief?.trim() ? `The user's own brief: ${input.brief.trim().slice(0, 600)}\n` : ""}Hook: ${input.hook}\n${input.caption?.trim() ? `Caption: ${input.caption.trim().slice(0, 800)}\n` : ""}Concepts:\n${concepts.map((c, i) => `${i + 1}. [${c.device}] ${c.story} (hook: ${c.hook}; feeling: ${c.emotion})`).join("\n")}`,
           },
         ],
       },
@@ -347,7 +356,7 @@ export async function conceptImagePrompt(params: {
   constraints?: ImagePromptConstraints
   label: string
 }): Promise<{ prompt: string; concept: CreativeConcept } | null> {
-  const concept = await chooseCreativeConcept(params.brand, params.input, params.label)
+  const concept = await chooseCreativeConcept(params.brand, { ...params.input, brief: params.input.brief ?? params.rawInput ?? null }, params.label)
   if (!concept) return null
   const prompt = await writeReviewedPrompt({ flow: params.flow, brand: params.brand, product: params.input.product, concept, rawInput: params.rawInput, constraints: { ...params.constraints, lessons: params.input.lessons }, label: params.label })
   return prompt ? { prompt, concept } : null

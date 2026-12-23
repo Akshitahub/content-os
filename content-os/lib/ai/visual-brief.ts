@@ -230,8 +230,11 @@ export function findTextBearingSubject(brief: VisualBrief | null | undefined, op
 // builders, and art direction's default photo_style. A real brand photo is
 // always preferred over generating one (lib/brand-photos.ts).
 
-export const CANDID_PHOTO_STYLE = "candid phone photo, natural window light or outdoor daylight, a real Indian setting (a home, a street, a market, a cafe or a college campus), slightly off-centre framing, shallow depth of field, subtle film grain"
-export const CANDID_PEOPLE_DIRECTION = "a real person, or just their hands, using, holding or wearing the product mid-moment -- natural and unposed, never looking into the camera with a posed smile"
+export const CANDID_PHOTO_STYLE = "candid phone photo, natural light, a real Indian setting that fits the scene, slightly off-centre framing, shallow depth of field, subtle film grain"
+// People only when the scene needs them (the creative concept decides) --
+// forcing "a person using the product" into every photo, even posts with no
+// product, is what produced generic "someone holding a phone" images.
+export const CANDID_PEOPLE_DIRECTION = "a person only if the scene needs one -- then natural and unposed, mid-moment, or just their hands -- never looking into the camera with a posed smile"
 export const CANDID_PHOTO_AVOID = ["studio sweeps or seamless backdrops", "products floating in mid-air", "perfect symmetry", "a glossy CGI or 3D-render look", "stock-photo smiles"] as const
 /** The image-prompt clause banning the AI-default product look. */
 export const CANDID_PHOTO_GUARD = `never: ${CANDID_PHOTO_AVOID.join(", ")}`

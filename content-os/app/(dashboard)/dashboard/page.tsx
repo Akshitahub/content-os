@@ -340,6 +340,9 @@ export default async function DashboardPage({
                 <div className="min-w-0 flex-1 space-y-3">
                   <p className="text-lg font-semibold leading-snug">{dailyDraft.hookText}</p>
                   <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">{dailyDraft.captionText}</p>
+                  {!dailyDraft.imageUrl && (
+                    <p className="text-xs text-muted-foreground">No image yet. Open it in Create to add one.</p>
+                  )}
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     {firstBrandId && <CopyPreviewLinkButton brandId={firstBrandId} contentId={dailyDraft.id} />}
                     <Link

@@ -126,6 +126,8 @@ export async function POST(request: Request) {
   // The idea before the prompt. Fail-soft: no concept = the prompt as before.
   const concept = conceptInput ? await chooseCreativeConcept(brand, {
     product, angle: conceptInput.angle, hook: conceptInput.hook, caption: conceptInput.caption,
+    // The user's own typed brief: the concept is about this (occasion included).
+    brief: rawInput,
     format: flow === "ad_maker" ? "ad" : flow === "story" ? "story_frame" : flow === "carousel" ? "carousel_cover" : flow === "image_tool" ? "image" : "post",
     lessons: imageLessons, fix: conceptInput.fix,
   }, `${flow} write`) : null
