@@ -1274,13 +1274,12 @@ function postFestiveFrame(ctx: Ctx, s: StoryFrameSlide): string {
   const ink = inkFor(ctx.stats[zone], ctx.p)
   const accent = { color: brandColorOver(ctx.p, ink, ctx.stats[zone]), underline: ctx.p.accent }
   const z = zones(cv)[zone]
-  const kickerSize = 56
-  const label = displayCase(ctx.f.displayId, clean(s.badge))
-  const block = displayBlock(cv, ctx.f, clean(s.big_words) || clean(s.text), { y0: z.y0 + (label ? kickerSize + 30 : 0), y1: z.y1 }, "top", ink, ctx.rnd, 0.24, accent)
-  const kickerAt = besideBlock(block, 0)
-  const kicker = label ? `<text x="${r1(kickerAt.x)}" y="${r1(block.top - 24)}" text-anchor="${kickerAt.anchor}" font-family="${family(ctx.f.displayId)}" font-size="${kickerSize}" font-weight="700" letter-spacing="4" fill="${accent.color ?? ink.color}" filter="url(#${ink.filter})">${esc(label)}</text>` : ""
+  // No small occasion label above the words (2026-12-23): "CHRISTMAS" over
+  // "MERRY CHRISTMAS" read as a repeat and looked odd. The occasion stays in
+  // the data (s.badge) -- it's what marks the design as festive -- just not drawn.
+  const block = displayBlock(cv, ctx.f, clean(s.big_words) || clean(s.text), { y0: z.y0, y1: z.y1 }, "top", ink, ctx.rnd, 0.24, accent)
   const script = scriptBeside(ctx, block, s.script_line ?? "", 24, clampY(cv, block.bottom + 100), 84)
-  return kicker + block.svg + script.svg
+  return block.svg + script.svg
 }
 
 /**
