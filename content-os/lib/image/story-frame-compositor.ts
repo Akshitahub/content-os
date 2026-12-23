@@ -61,6 +61,10 @@ const BOX_FONT: FontId = "inter"
 
 export interface StoryFrameSlide extends Omit<StoryFrameFields, "frame"> {
   frame: FrameKind
+  /** Feed posts: the user's drag of the words, as fractions of the canvas. */
+  text_offset?: { x: number; y: number } | null
+  /** Feed posts: drop the accent underline under the display words. */
+  no_underline?: boolean
   /** Carousel slides: up to 12 words of body text under the display words. */
   body?: string | null
   /** The frame's primary copy as mirrored by finalizeStoryFrames -- the fallback when a field is empty. */
@@ -775,7 +779,7 @@ function displayBlock(cv: FrameCanvas, f: Fonts, words: string, zone: { y0: numb
     const x = align === "middle" ? left + (blockW - widths[i]!) / 2 : align === "end" ? left + blockW - widths[i]! : left
     const y = top + size * (i * lh + 0.86)
     const fill = accent && i === last && accent.color ? accent.color : ink.color
-    if (accent && i === last && !accent.color) underline = `<rect x="${r1(x)}" y="${r1(y + size * 0.08)}" width="${r1(widths[i]!)}" height="${r1(Math.max(10, size * 0.09))}" rx="${r1(size * 0.04)}" fill="${accent.underline}"/>`
+    if (accent && i === last && !accent.color) underline = `<rect data-underline="1" x="${r1(x)}" y="${r1(y + size * 0.08)}" width="${r1(widths[i]!)}" height="${r1(Math.max(10, size * 0.09))}" rx="${r1(size * 0.04)}" fill="${accent.underline}"/>`
     return `<text x="${r1(x)}" y="${r1(y)}" font-family="${family(f.displayId)}" font-size="${size}" font-weight="700" fill="${fill}">${esc(l)}</text>`
   }).join("")
   return { svg: `<g transform="rotate(${r1(angle)} ${r1(cx)} ${r1(cy)})" filter="url(#${ink.filter})">${underline}${text}</g>`, top, bottom: top + blockH, left, right: left + blockW, align }
@@ -1459,7 +1463,15 @@ export async function renderFrameLayers(slide: StoryFrameSlide, canvas: FrameCan
   const isPost = slide.frame.startsWith("post_")
   const wantsMark = slide.show_logo !== false && (isPost || (slide.brand_mark ?? (slide.frame === "hook" || slide.frame === "cta"))) && !!(slide.logo_url || slide.brand_name)
   const ctx: Ctx = { cv: sub, f: { displayId, display, script, box }, p, rnd, stats, bands }
-  const raw = (DRAW[slide.frame] ?? hookFrame)(ctx, drawSlide)
+  const drawnRaw = (DRAW[slide.frame] ?? hookFrame)(ctx, drawSlide)
+  const noUnderline = slide.no_underline ? drawnRaw.replace(/<rect data-underline="1"[^>]*\/>/g, "") : drawnRaw
+  // The user's drag (feed posts): the words move together; the mark and
+  // labels below are placed after, around wherever the words now sit.
+  const off = slide.text_offset
+  const shift = off && (off.x || off.y) && layout === "full"
+    ? await clampTextShift(noUnderline, cv, fontFiles, displayId, off.x * cv.w, off.y * cv.h)
+    : null
+  const raw = shift ? `<g transform="translate(${r1(shift.dx)} ${r1(shift.dy)})">${noUnderline}</g>` : noUnderline
   // The tests measure the glyphs themselves, without their soft shadow / glow.
   const drawn = opts.plain ? raw.replace(/ filter="url\(#[a-z]+\)"/g, "") : raw
   // Anything drawn past the region's edge is clipped -- text never reaches the subject.
@@ -1482,6 +1494,25 @@ export async function renderFrameLayers(slide: StoryFrameSlide, canvas: FrameCan
 }
 
 /** Renders one frame on `cv` to a JPEG. Throws only if the canvas itself can't be drawn. */
+/**
+ * The user's drag, kept on the canvas: the words' drawn bounds (rendered once
+ * unshifted) may move only as far as the safe area allows, so a drag can
+ * never push them off the post. Null when nothing is drawn.
+ */
+async function clampTextShift(content: string, cv: FrameCanvas, fontFiles: string[], displayId: FontId, dx: number, dy: number): Promise<{ dx: number; dy: number } | null> {
+  const svg = `<svg width="${cv.w}" height="${cv.h}" xmlns="http://www.w3.org/2000/svg">${content.replace(/ filter="url\(#[a-z]+\)"/g, "")}</svg>`
+  const png = Buffer.from(new Resvg(svg, { font: { fontFiles, loadSystemFonts: false, defaultFontFamily: FONT_FAMILY_NAME[displayId] } }).render().asPng())
+  const { info } = await sharp(png).trim({ threshold: 1 }).toBuffer({ resolveWithObject: true }).catch(() => ({ info: null }))
+  if (!info || info.trimOffsetLeft === undefined || info.trimOffsetTop === undefined) return null
+  const left = -info.trimOffsetLeft, top = -info.trimOffsetTop
+  const right = left + info.width, bottom = top + info.height
+  const margin = 24
+  const minX = margin - left, maxX = cv.w - margin - right
+  const minY = cv.safeTop - top, maxY = cv.h - cv.safeBottom - bottom
+  const clamp = (v: number, lo: number, hi: number) => (lo > hi ? 0 : Math.max(lo, Math.min(hi, v)))
+  return { dx: clamp(dx, minX, maxX), dy: clamp(dy, minY, maxY) }
+}
+
 export async function renderFrame(slide: StoryFrameSlide, cv: FrameCanvas): Promise<Buffer> {
   const { base, overlay } = await renderFrameLayers(slide, cv)
   // JPEG: a grainy full-bleed photo is ~5MB as PNG and well under 1MB as

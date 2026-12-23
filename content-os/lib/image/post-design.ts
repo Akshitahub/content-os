@@ -71,6 +71,9 @@ export async function renderPostDesign(
     big_words: d.big_words,
     script_line: d.script_line,
     badge: (d.template === "stat_callout" ? d.stat : d.badge) ?? null,
+    // Where the user dragged the words, and their underline choice.
+    text_offset: d.text_offset ?? null,
+    no_underline: d.underline === false,
     quote: d.quote ?? null,
     seed: d.seed,
     callouts: d.items ?? null,

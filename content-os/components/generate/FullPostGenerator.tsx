@@ -29,7 +29,8 @@ import type { GeneratedHook, GeneratedCaption, ReelScript, CarouselContent, Blog
 import { TEXT_LAYOUT_LABELS, alternateTextLayout, pickTextLayout, type TextLayoutId } from "@/lib/design/text-layouts"
 import { TextLayoutPicker } from "@/components/shared/TextLayoutPicker"
 import { defaultBodyFont } from "@/lib/design/fonts"
-import { candidatePostDesigns, initialPostDesign, postDesignLooks, type PostDesign } from "@/lib/design/post-design-fields"
+import { candidatePostDesigns, clampTextOffset, initialPostDesign, postDesignLooks, type PostDesign } from "@/lib/design/post-design-fields"
+import { DraggablePostImage, canDragPostText } from "@/components/generate/DraggablePostImage"
 import { readJsonResponse } from "@/lib/utils/read-json-response"
 import { isApiError } from "@/types/api"
 
@@ -1444,8 +1445,12 @@ function PostImagePreview({
   const graphicWithOverlay = postDesign ? (
     <div className="relative w-full overflow-hidden">
       {downloadUrl && downloadUrl !== postImageUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={downloadUrl} alt={alt} className={`w-full object-contain ${flattening ? "opacity-80" : ""}`} />
+        canDragPostText(postDesign) ? (
+          <DraggablePostImage src={downloadUrl} alt={alt} dimmed={flattening} design={postDesign} onChange={onPostDesignChange} />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={downloadUrl} alt={alt} className={`w-full object-contain ${flattening ? "opacity-80" : ""}`} />
+        )
       ) : (
         <div className="flex w-full items-center justify-center gap-2 bg-muted" style={{ aspectRatio: aspectRatio.replace(":", " / ") }}>
           <Loader2 className="h-4 w-4 animate-spin text-violet-500" />
@@ -1677,6 +1682,36 @@ function PostDesignFields({ design, onChange, error }: { design: PostDesign; onC
           Shuffle
         </button>
       </div>
+      {canDragPostText(design) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-muted-foreground">Text</span>
+          {([["↑", 0, -0.03], ["↓", 0, 0.03], ["←", -0.03, 0], ["→", 0.03, 0]] as const).map(([label, dx, dy]) => (
+            <button
+              key={label}
+              type="button"
+              aria-label={`Move text ${label === "↑" ? "up" : label === "↓" ? "down" : label === "←" ? "left" : "right"}`}
+              onClick={() => onChange({ ...design, text_offset: clampTextOffset({ x: (design.text_offset?.x ?? 0) + dx, y: (design.text_offset?.y ?? 0) + dy }) })}
+              className="h-7 w-7 rounded-full border border-border text-xs text-muted-foreground hover:border-violet-300"
+            >
+              {label}
+            </button>
+          ))}
+          {design.text_offset && (
+            <button type="button" onClick={() => onChange({ ...design, text_offset: undefined })} className="rounded-full border border-border px-2.5 py-1 text-[11px] font-medium text-muted-foreground hover:border-violet-300">
+              Reset position
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onChange({ ...design, underline: design.underline === false ? undefined : false })}
+            className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+              design.underline === false ? "border-border text-muted-foreground hover:border-violet-300" : "border-violet-500 bg-violet-50 text-violet-700"
+            }`}
+          >
+            Underline {design.underline === false ? "off" : "on"}
+          </button>
+        </div>
+      )}
       {error && <p className="text-xs text-destructive">{error}</p>}
     </div>
   )

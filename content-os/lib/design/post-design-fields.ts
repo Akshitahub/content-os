@@ -39,6 +39,21 @@ export interface PostDesign {
   panels?: { before: string; after: string }
   /** notes_app: the note's lines (no photo -- the card is the post). */
   note_lines?: string[]
+  /** Where the user dragged the words: a shift from the design's own spot,
+   * as fractions of the canvas (x right, y down). Absent = where the design put them. */
+  text_offset?: { x: number; y: number }
+  /** false = no accent underline under the last line. Absent = the design's default. */
+  underline?: boolean
+}
+
+/** How far the words may be dragged, as a fraction of the canvas each way. */
+export const TEXT_OFFSET_MAX = 0.45
+const clampOffset = (n: number) => Math.max(-TEXT_OFFSET_MAX, Math.min(TEXT_OFFSET_MAX, Math.round(n * 1000) / 1000))
+/** A text offset kept inside the canvas (rounded; zero = none). */
+export function clampTextOffset(o: { x: number; y: number } | null | undefined): { x: number; y: number } | undefined {
+  if (!o || !Number.isFinite(o.x) || !Number.isFinite(o.y)) return undefined
+  const x = clampOffset(o.x), y = clampOffset(o.y)
+  return x === 0 && y === 0 ? undefined : { x, y }
 }
 
 const STAT_MAX_CHARS = 14
@@ -57,6 +72,8 @@ export const postDesignSchema = z.object({
   stat: z.string().trim().max(STAT_MAX_CHARS).optional(),
   note_lines: z.array(z.string().trim().min(1).max(160)).min(1).max(8).optional(),
   panels: z.object({ before: z.string().trim().min(1).max(120), after: z.string().trim().min(1).max(120) }).optional(),
+  text_offset: z.object({ x: z.number().min(-1).max(1), y: z.number().min(-1).max(1) }).optional(),
+  underline: z.boolean().optional(),
 })
 
 export function isPostDesignTemplate(id: PostTemplateId | string | null | undefined): id is PostDesignTemplate {
@@ -77,6 +94,7 @@ export function clampPostDesign(d: PostDesign): PostDesign {
     ...(d.stat ? { stat: d.stat.trim().slice(0, STAT_MAX_CHARS) } : {}),
     ...(d.note_lines ? { note_lines: d.note_lines.map((l) => clampWords(l, 16)).filter(Boolean).slice(0, 7) } : {}),
     ...(d.panels ? { panels: { before: clampWords(d.panels.before, PANEL_MAX_WORDS), after: clampWords(d.panels.after, PANEL_MAX_WORDS) } } : {}),
+    text_offset: clampTextOffset(d.text_offset),
   }
 }
 
