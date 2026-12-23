@@ -230,7 +230,9 @@ export function findTextBearingSubject(brief: VisualBrief | null | undefined, op
 // builders, and art direction's default photo_style. A real brand photo is
 // always preferred over generating one (lib/brand-photos.ts).
 
-export const CANDID_PHOTO_STYLE = "candid phone photo, natural light, a real Indian setting that fits the scene, slightly off-centre framing, shallow depth of field, subtle film grain"
+// A fresh, crafted brand photo (2026-12-23): was a "candid phone photo ...
+// subtle film grain", which made every post look like a grainy customer snap.
+export const CANDID_PHOTO_STYLE = "a fresh, bright, professionally styled lifestyle photo for a modern brand: soft natural daylight, a real Indian setting that fits the scene, clean uncluttered styling with a few well-chosen props and breathing room, fresh true-to-life colours, crisp clean detail, no film grain, no noise"
 // People only when the scene needs them (the creative concept decides) --
 // forcing "a person using the product" into every photo, even posts with no
 // product, is what produced generic "someone holding a phone" images.
@@ -244,7 +246,8 @@ export const CANDID_PHOTO_RULE = `- Every scene is a candid phone photo, as if t
 
 // A stored photo_style describing one of the banned looks (art direction
 // derived before the candid default, or typed in) -- replaced by the default.
-const NON_CANDID_STYLE = /studio|seamless|sweep|backdrop|cgi|3d|render|floating|symmetr/i
+// Also grainy / phone-snap styles stored before the fresh default (2026-12-23).
+const NON_CANDID_STYLE = /studio|seamless|sweep|backdrop|cgi|3d|render|floating|symmetr|grain|noise|phone|candid|amateur/i
 
 /** The brand's photo_style when it's candid-compatible, else CANDID_PHOTO_STYLE. */
 export function candidPhotoStyle(ad: ArtDirection | null | undefined): string {
@@ -269,7 +272,7 @@ export function artDirectionBriefRules(ad: ArtDirection | null | undefined): str
   if (!ad) return ""
   return `BRAND ART DIRECTION — every visual brief must follow it:
 - Palette (the image's dominant colours, described in words -- never write colour codes): ${colourName(ad.palette.accent)} as the signature accent, ${colourName(ad.palette.base)} as the base, ${colourName(ad.palette.deep)} for deep tones, ${colourName(ad.palette.pop)} as a small pop. Mood: ${ad.mood}.
-- Props, materials and textures come from this brand's world: ${ad.motifs.join(", ")}.
+- Props, materials and textures come from this brand's world, only one or two that fit the scene (never all of them): ${ad.motifs.join(", ")}.
 - Setting: ${ad.cultural_context}
 - Photography: ${candidPhotoStyle(ad)}
 - Never: ${ad.avoid.join("; ")}.`
@@ -281,7 +284,8 @@ export function artDirectionImageClause(ad: ArtDirection | null | undefined, opt
   return [
     `dominant colours from the brand palette: ${colourName(ad.palette.accent)} accent, ${colourName(ad.palette.base)} base, ${colourName(ad.palette.deep)} deep tones, ${colourName(ad.palette.pop)} as a small pop`,
     `${ad.mood} mood`,
-    `props and textures drawn from: ${ad.motifs.join(", ")}`,
+    // A couple at most, and only where they fit: a full list turned every scene into a cluttered desk.
+    `where they fit the scene, at most one or two props or textures from: ${ad.motifs.join(", ")}`,
     `set in ${ad.cultural_context.replace(/[.]+$/, "")}`,
     // Not for a flat graphic (the editorial look).
     opts.photography === false ? "" : `photography: ${candidPhotoStyle(ad).replace(/[.]+$/, "")}`,

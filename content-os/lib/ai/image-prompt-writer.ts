@@ -156,7 +156,11 @@ function buildConstraintsLine(constraints: ImagePromptConstraints): string {
   if (constraints.allowTextInImage) lines.push("The user has explicitly allowed on-image text this time, but still only describe the scene -- do not write out literal words to render.")
   if (constraints.photographyStyle) lines.push(`This brand's photography style: ${constraints.photographyStyle}`)
   if (constraints.avoidVisuals?.length) lines.push(`Never show: ${constraints.avoidVisuals.join("; ")}`)
-  if (constraints.artDirection) lines.push(artDirectionBriefRules(constraints.artDirection).replace("every visual brief must follow it", "the scene must follow it"))
+  if (constraints.artDirection) {
+    const rules = artDirectionBriefRules(constraints.artDirection).replace("every visual brief must follow it", "the scene must follow it")
+    // A flat editorial graphic: the brand's palette and world, never its photography line.
+    lines.push(constraints.styleLabel === "editorial_graphic" ? rules.split("\n").filter((l) => !l.startsWith("- Photography:")).join("\n") : rules)
+  }
   if (constraints.lessons?.length) {
     lines.push(`Avoid/Do for this brand's images (learned from its own feedback): ${constraints.lessons.join("; ")}`)
   }

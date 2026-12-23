@@ -128,6 +128,7 @@ export async function POST(request: Request) {
     product, angle: conceptInput.angle, hook: conceptInput.hook, caption: conceptInput.caption,
     // The user's own typed brief: the concept is about this (occasion included).
     brief: rawInput,
+    look: constraints.styleLabel === "editorial_graphic" ? "editorial_graphic" : "photo",
     format: flow === "ad_maker" ? "ad" : flow === "story" ? "story_frame" : flow === "carousel" ? "carousel_cover" : flow === "image_tool" ? "image" : "post",
     lessons: imageLessons, fix: conceptInput.fix,
   }, `${flow} write`) : null
@@ -135,7 +136,9 @@ export async function POST(request: Request) {
     // Only the device and score -- content_events meta never holds generated copy.
     recordContentEvent(supabase, { userId: user.id, brandId, contentType: "post_image", contentId: null, event: "concept_chosen", meta: { device: concept.device, predicted_score: concept.score, flow } })
   }
-  const writerConstraints = { ...constraints, visualBrief: sanitizeVisualBrief(constraints.visualBrief), lessons: imageLessons, ...brandVisual, artDirection: artDirectionFrom(brainRow), concept } as ImagePromptConstraints
+  // A flat editorial graphic gets no photography style: "candid photo" wording made it a photograph.
+  const editorialLook = constraints.styleLabel === "editorial_graphic"
+  const writerConstraints = { ...constraints, visualBrief: sanitizeVisualBrief(constraints.visualBrief), lessons: imageLessons, ...brandVisual, ...(editorialLook ? { photographyStyle: undefined } : {}), artDirection: artDirectionFrom(brainRow), concept } as ImagePromptConstraints
   const headers = {
     "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store",
     // The concept's words in the picture, for post-image/generate (lib/ai/in-scene-text.ts).

@@ -248,6 +248,9 @@ export const PHOTOGRAPHY_STYLE = "professional product photography shot on a ful
 // Full Post's visual-direction picker). A flat, styled-composition look
 // rather than a photorealistic studio shot, for brands whose product
 // doesn't suit (or doesn't exist as) a physical photographed scene.
+/** Opens every editorial-graphic prompt. */
+export const EDITORIAL_LEAD = "A flat 2D editorial graphic illustration -- NOT a photograph, no photorealism:"
+
 export const EDITORIAL_GRAPHIC_STYLE = "a FLAT 2D editorial graphic layout, not a photograph: the subject drawn as clean flat shapes and simple objects on a soft paper or fabric texture background, clean geometric shapes, bold brand colours for the background and shapes with strong contrast (the subject itself keeps its own real colours), one dominant focal point, magazine-editorial print aesthetic — no photorealism, no photographic lighting, no depth of field, no 3D render"
 
 /**
@@ -279,7 +282,7 @@ export function wrapForEditorialReference(sceneDescription: string): string {
 // the anatomy guard stays for any that are drawn.
 export const EDITORIAL_NO_PEOPLE_GUARD = "people only when the scene's story needs them, otherwise objects and shapes only; any person drawn as a simple flat figure with anatomically normal proportions: exactly two arms and two hands, five fingers per hand, no extra, duplicated or merged limbs"
 /** Editorial graphic's own quality guard (the photo guard rejects illustration). */
-export const EDITORIAL_QUALITY_GUARD = "no text, no watermarks, no logos, no letters or numbers, crisp clean edges, balanced flat composition, print-quality finish, no visual artifacts"
+export const EDITORIAL_QUALITY_GUARD = "no text, no watermarks, no logos, no letters or numbers, crisp clean edges, balanced flat composition, few elements with generous empty space, print-quality finish, no visual artifacts"
 
 /**
  * An image prompt written for a photo (a candid scene, a person) made fit
@@ -387,9 +390,13 @@ export function withoutTextBans(guard: string): string {
 // hard bans: words / UI the image model hallucinates, and anatomy.
 const TEXT_AND_UI_BANS = "no text, no illegible text or symbols, no 'link in bio' or similar caption-style text, no watermarks, no logos, no usernames or @handles, no URLs, no fake app interface elements"
 const ANATOMY_GUARD = "any person has normal anatomy: two arms, two hands, five fingers per hand"
+// Invented writing the model scatters on props (a fake address on a parcel, notes on sticky notes).
+const PROP_WRITING_BAN = "no sticky notes, parcel labels, written addresses or screens full of text"
+// Clutter is the commonest reason a post looks cheap.
+const UNCLUTTERED = "uncluttered: one clear subject and only a few supporting props, generous empty space"
 export const POST_IMAGE_QUALITY_AND_NEGATIVE_GUARD = `${TEXT_AND_UI_BANS}, ${ANATOMY_GUARD}, natural textures, not a 3D render or CGI look, the main subject in sharp focus, clean polished commercial finish`
 // The candid photo version: the same bans, with a real-photo finish instead of a polished one.
-export const CANDID_QUALITY_AND_NEGATIVE_GUARD = `${TEXT_AND_UI_BANS}, ${ANATOMY_GUARD}, natural skin and textures, not a 3D render or CGI look, the main subject in sharp focus, looks like a real photo a customer would post`
+export const CANDID_QUALITY_AND_NEGATIVE_GUARD = `${TEXT_AND_UI_BANS}, ${PROP_WRITING_BAN}, ${ANATOMY_GUARD}, ${UNCLUTTERED}, natural skin and textures, not a 3D render or CGI look, the main subject in sharp focus, clean and fresh with no grain or noise, looks like a real professionally styled brand photo, not a stock photo`
 
 // Now that the target canvas is 4:5 portrait (see PORTRAIT_DIMENSIONS
 // above), Instagram's profile-grid preview crops it further to 3:4 — tighter
@@ -525,7 +532,7 @@ function simplifyPrompt(prompt: string, brandNiche: string | null, hasReferenceI
     editorial ? "" : CANDID_PHOTO_GUARD,
     inSceneText ? withoutTextBans(quality) : quality,
   ].filter(Boolean).join(", ")
-  if (!hasReferenceImage) return sceneDescription
+  if (!hasReferenceImage) return editorial ? `${EDITORIAL_LEAD} ${sceneDescription}` : sceneDescription
   return editorial ? wrapForEditorialReference(sceneDescription) : wrapForReferenceImage(sceneDescription)
 }
 
@@ -882,9 +889,12 @@ export async function generatePostImage(rawOptions: GeneratePostImageOptions): P
     // The editorial look keeps the brand's colours and motifs, never its photo direction.
     artDirectionImageClause(options.artDirection, { photography: !editorial }),
   ].filter(Boolean).join(", ")
+  // The editorial look leads the prompt: image models weight the opening
+  // most, and a photo-worded scene ahead of it turned "Editorial graphic"
+  // posts into photographs.
   const sceneDescription = sceneFor(cappedImagePrompt, hasReferenceImage)
   const wrapReference = editorial ? wrapForEditorialReference : wrapForReferenceImage
-  const fullPrompt = hasReferenceImage ? wrapReference(sceneDescription) : sceneDescription
+  const fullPrompt = hasReferenceImage ? wrapReference(sceneDescription) : editorial ? `${EDITORIAL_LEAD} ${sceneDescription}` : sceneDescription
 
   // Passes the UNwrapped sceneDescription, not fullPrompt -- simplifyPrompt
   // extracts its "core" topic from the first comma-separated segment, and

@@ -68,6 +68,8 @@ export interface ConceptInput {
    * must be about this, occasion included -- the hook and caption are the
    * AI's rewording of it and can water it down. */
   brief?: string | null
+  /** The chosen visual direction: a flat editorial graphic is drawn, not photographed. */
+  look?: "photo" | "editorial_graphic" | null
   format: ConceptFormat
   /** Slides / frames: which one this is. */
   role?: "hook" | "cta" | "body" | null
@@ -126,6 +128,7 @@ Rules:
 ${allowText
     ? `- "in_scene_text": ONLY for the in-scene text device, or direct address with a sign or prop: the exact words printed on that real object (max ${IN_SCENE_TEXT_MAX_WORDS} plain, common words -- no brand-new spellings, names or jargon -- spelled correctly, no @handles or URLs). Otherwise null.`
     : `- "in_scene_text": always null (this format's words are added on top).`}
+- Keep the frame simple: one clear subject and only a few supporting props, with breathing room -- never a busy desk of gadgets, laptops, ring lights, sticky notes or parcels unless the brief is about exactly that.
 - Banned: a static "product on a table" or "person smiling at a laptop" stock setup with nothing happening; collages; split frames or two halves; random decorative stickers.
 
 ${variants ? `Write exactly ${count} concepts, concept N for variant N (its own angle and headline), each a different idea.` : `Write ${count} genuinely different concepts (different moments and devices, not rewordings).`}
@@ -141,6 +144,7 @@ function conceptUserPrompt(input: ConceptInput, feedback: string | null): string
     `Content angle: ${angle}`,
     `Hook: ${input.hook}`,
   ]
+  if (input.look === "editorial_graphic") lines.push("Look: a FLAT 2D editorial graphic -- the moment is drawn as simple flat shapes and a few objects, not photographed. Pick a concept that reads instantly as a simple graphic.")
   if (input.brief?.trim()) lines.splice(2, 0, `The user's own brief (what this post is about): ${input.brief.trim().slice(0, 600)}`)
   if (input.caption?.trim()) lines.push(`Caption: ${input.caption.trim().slice(0, 1200)}`)
   if (input.product) {

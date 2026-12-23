@@ -121,7 +121,7 @@ ${colors.length
 - mood: 3-5 words.
 - motifs: 3-6 CONCRETE, photographable props, materials or textures from this brand's actual world (e.g. marigolds, saffron threads, brass, block-print fabric) -- never abstract ideas.
 - cultural_context: one specific line about the Indian setting and audience it lives in (kinds of homes, workplaces, cities, occasions) -- not clichés.
-- photo_style: one line on lighting, saturation and framing, ALWAYS in the candid phone-photo direction ("${CANDID_PHOTO_STYLE}") adapted to this brand -- never studio, seamless-backdrop, floating-product or CGI looks.
+- photo_style: one line on lighting, saturation and framing, ALWAYS in the fresh, styled brand-photo direction ("${CANDID_PHOTO_STYLE}") adapted to this brand -- never grainy or phone-snap looks, never studio, seamless-backdrop, floating-product or CGI looks.
 - avoid: visual clichés never to use for this brand. Always include ${GENERIC_SCENE_AVOID}, plus anything else that reads as stock photography or an AI-default look for this industry.
 ${products.length ? "- The attached photos are the brand's real products: match the palette and world to them." : ""}`
 }

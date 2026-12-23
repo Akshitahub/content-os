@@ -210,9 +210,13 @@ async function callOpenAIImageAPI(
 export const SINGLE_PHOTO_GUARD = "one single photograph of one moment -- not a collage, not multiple panels, frames or a grid -- and no person appears more than once in the image"
 export const NO_REPEATED_PERSON_GUARD = "no person appears more than once in the image"
 
+// The flat editorial look: "one single photograph" would pull it back to a photo.
+export const SINGLE_GRAPHIC_GUARD = "one single composition -- not a collage, not multiple panels, frames or a grid -- and no person appears more than once in the image"
+
 export function withSinglePhotoGuard(prompt: string): string {
   const deliberateSplit = /split composition|side by side|before\/after|before and after/i.test(prompt)
-  return `${prompt.trim().replace(/[.,]?$/, "")}. ${deliberateSplit ? NO_REPEATED_PERSON_GUARD : SINGLE_PHOTO_GUARD}.`
+  const graphic = /flat 2D editorial graphic/i.test(prompt)
+  return `${prompt.trim().replace(/[.,]?$/, "")}. ${deliberateSplit ? NO_REPEATED_PERSON_GUARD : graphic ? SINGLE_GRAPHIC_GUARD : SINGLE_PHOTO_GUARD}.`
 }
 
 /**

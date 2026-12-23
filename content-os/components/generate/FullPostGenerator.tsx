@@ -303,12 +303,15 @@ export function FullPostGenerator({ brandId, products }: Props) {
           const overlay = ownWords ? "" : initialOverlayText
           setOverlayText(overlay)
           setOverlayFontId(initialOverlayFont)
+          // The headline the user typed always wins over the template's own
+          // words (a festive poster used to print its "MERRY CHRISTMAS" instead).
+          const userHeadline = headlineOverlay.trim() || null
           const design = ownWords ? null : initialPostDesign((caption.suggested_template as PostTemplateId) || selectedLayout, {
-            post_big_words: caption.post_big_words,
+            post_big_words: userHeadline ?? caption.post_big_words,
             post_script_line: caption.post_script_line,
             fallbackWords: [headlineOverlay, caption.suggested_overlay_text, data.hook.hook_text],
             listicle_title: caption.listicle_title, listicle_count: caption.listicle_count, listicle_items: caption.listicle_items,
-            festive_occasion: caption.festive_occasion, festive_greeting: caption.festive_greeting, festive_line: caption.festive_line,
+            festive_occasion: caption.festive_occasion, festive_greeting: userHeadline ?? caption.festive_greeting, festive_line: caption.festive_line,
             review_quote: caption.review_quote, review_author: caption.review_author,
             stat_value: caption.stat_value, stat_line: caption.stat_line,
             before_text: caption.before_text, after_text: caption.after_text,
@@ -325,7 +328,7 @@ export function FullPostGenerator({ brandId, products }: Props) {
               ? [{ design: finalDesign, layout: null, verdict: null }]
             : finalDesign
               ? [finalDesign, ...candidatePostDesigns({
-                  post_big_words: caption.post_big_words, post_script_line: caption.post_script_line,
+                  post_big_words: userHeadline ?? caption.post_big_words, post_script_line: caption.post_script_line,
                   fallbackWords: [headlineOverlay, caption.suggested_overlay_text, data.hook.hook_text],
                   template: finalDesign.template, hasProduct: !!selectedProductId,
                 }, 3).filter((d) => d.template !== finalDesign.template)].slice(0, 3).map((d, i) => ({ design: { ...d, aspect: aspectRatio, ...(i === 0 ? {} : { big_words: finalDesign.big_words, script_line: finalDesign.script_line }) }, layout: null, verdict: null }))
