@@ -8,6 +8,7 @@ import { scheduledEntryDueAt } from "@/lib/utils/ist"
 import { uploadMediaToStorage } from "@/lib/storage/upload-media"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import type { Database, CalendarEntryRow, SocialConnectionRow } from "@/types/database"
+import { isHeldByAutopilotPause } from "@/lib/calendar/autopilot-hold"
 
 const MAX_PUBLISH_ATTEMPTS = 3
 const DELAY_BETWEEN_POSTS_MS = 2000
@@ -397,9 +398,10 @@ async function processEntry(admin: AdminClient, entry: CalendarEntryRow): Promis
   }
 
   // Last check before the first publishViaZernio call (both branches below):
-  // the user may have paused since this run started. Status left untouched.
-  if (await isBrandPaused(admin, entry.brand_id)) {
-    console.log(`[cron/publish-scheduled] entry ${entry.id}: brand ${entry.brand_id} paused autoposting mid-run -- skipped, left scheduled`)
+  // the user may have paused Autopilot since this run started. Only
+  // Autopilot's posts are held -- a manually scheduled one always publishes.
+  if (isHeldByAutopilotPause(entry) && await isBrandPaused(admin, entry.brand_id)) {
+    console.log(`[cron/publish-scheduled] entry ${entry.id}: brand ${entry.brand_id} paused Autopilot posting mid-run -- skipped, left scheduled`)
     return "skipped"
   }
 
@@ -609,10 +611,11 @@ export async function GET(request: Request) {
 
   const summary = { processed: 0, published: 0, failed: 0, skipped: 0 }
 
-  // Brand-level kill switch: one query for every brand with something due.
-  // A paused brand's entries are counted as skipped and left scheduled
-  // (resuming marks the overdue ones missed -- see autopost-pause/route.ts).
-  const dueBrandIds = [...new Set(dueEntries.map((e) => e.brand_id))]
+  // Brand-level "pause Autopilot posting": one query for every brand with an
+  // Autopilot post due. A paused brand's Autopilot posts are counted as
+  // skipped and left scheduled (resuming marks the overdue ones missed -- see
+  // autopost-pause/route.ts). Posts the user scheduled themselves are never held.
+  const dueBrandIds = [...new Set(dueEntries.filter(isHeldByAutopilotPause).map((e) => e.brand_id))]
   let pausedBrandIds = new Set<string>()
   if (dueBrandIds.length > 0) {
     const { data: brandRows, error: pauseError } = await admin
@@ -627,11 +630,11 @@ export async function GET(request: Request) {
       pausedBrandIds = new Set((brandRows ?? []).filter((b) => b.autopost_paused_at).map((b) => b.id))
     }
   }
-  const publishable = dueEntries.filter((e) => !pausedBrandIds.has(e.brand_id))
+  const publishable = dueEntries.filter((e) => !(pausedBrandIds.has(e.brand_id) && isHeldByAutopilotPause(e)))
   const held = dueEntries.length - publishable.length
   if (held > 0) {
     summary.skipped += held
-    console.log(`[cron/publish-scheduled] skipped ${held} entr${held === 1 ? "y" : "ies"} for ${pausedBrandIds.size} brand(s) with autoposting paused: ${[...pausedBrandIds].join(", ")}`)
+    console.log(`[cron/publish-scheduled] skipped ${held} entr${held === 1 ? "y" : "ies"} for ${pausedBrandIds.size} brand(s) with Autopilot posting paused: ${[...pausedBrandIds].join(", ")}`)
   }
 
   await runWithConcurrency(publishable, async (entry) => {

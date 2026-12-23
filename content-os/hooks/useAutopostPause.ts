@@ -27,11 +27,11 @@ async function readData<T>(res: Response, fallback: string): Promise<T> {
   return (json as { data: T }).data
 }
 
-/** The brand's "pause autoposting" kill switch (app/api/v1/brands/[brandId]/autopost-pause). */
+/** The brand's "pause Autopilot posting" switch (app/api/v1/brands/[brandId]/autopost-pause). */
 export function useAutopostPause(brandId: string) {
   return useQuery({
     queryKey: autopostPauseKeys.brand(brandId),
-    queryFn: async () => readData<AutopostPauseState>(await fetch(`/api/v1/brands/${brandId}/autopost-pause`), "Couldn't load autoposting state."),
+    queryFn: async () => readData<AutopostPauseState>(await fetch(`/api/v1/brands/${brandId}/autopost-pause`), "Couldn't load Autopilot posting state."),
     enabled: !!brandId,
   })
 }
@@ -46,7 +46,7 @@ export function useSetAutopostPause(brandId: string) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ paused }),
       }),
-      paused ? "Couldn't pause autoposting. Please try again." : "Couldn't resume autoposting. Please try again.",
+      paused ? "Couldn't pause Autopilot posting. Please try again." : "Couldn't resume Autopilot posting. Please try again.",
     ),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: autopostPauseKeys.brand(brandId) })

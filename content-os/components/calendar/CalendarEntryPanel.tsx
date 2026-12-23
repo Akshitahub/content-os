@@ -12,6 +12,7 @@ import { readJsonResponse } from "@/lib/utils/read-json-response"
 import { savedOverlayLayoutSchema } from "@/lib/design/text-layouts"
 import { postDesignSchema, clampPostDesign } from "@/lib/design/post-design-fields"
 import { useAutopostPause } from "@/hooks/useAutopostPause"
+import { isHeldByAutopilotPause } from "@/lib/calendar/autopilot-hold"
 import { addDays, format } from "date-fns"
 
 // Matches what app/api/v1/brands/[brandId]/calendar/[entryId]/regenerate/route.ts
@@ -137,7 +138,8 @@ export function CalendarEntryPanel({ entry, onClose, onUpdate, brandId }: Calend
   const [rescheduleTime, setRescheduleTime] = useState("")
   const [isSavingReschedule, setIsSavingReschedule] = useState(false)
   const [rescheduleError, setRescheduleError] = useState<string | null>(null)
-  // Rescheduling still works while paused -- it just won't publish until resumed.
+  // Rescheduling still works while Autopilot posting is paused -- an Autopilot
+  // post just won't publish until resumed; a manual one publishes as usual.
   const { data: autopostPause } = useAutopostPause(brandId)
   const [cancelScheduleError, setCancelScheduleError] = useState<string | null>(null)
   // "Edit text on image" -- only for Posts scheduled from the Post tool
@@ -480,8 +482,8 @@ export function CalendarEntryPanel({ entry, onClose, onUpdate, brandId }: Calend
                             Cancel
                           </Button>
                         </div>
-                        {autopostPause?.paused && (
-                          <p className="text-xs text-amber-800">Autoposting is paused — this won&apos;t publish until you resume it.</p>
+                        {autopostPause?.paused && entry && isHeldByAutopilotPause(entry) && (
+                          <p className="text-xs text-amber-800">Autopilot posting is paused — this Autopilot post won&apos;t publish until you resume it.</p>
                         )}
                         {rescheduleError && <p className="text-xs text-destructive">{rescheduleError}</p>}
                       </div>

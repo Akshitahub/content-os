@@ -3,15 +3,17 @@ import { z } from "zod"
 import { createClient } from "@/lib/supabase/server"
 import { buildError, ErrorCodes } from "@/types/api"
 import { scheduledEntryDueAt } from "@/lib/utils/ist"
+import { isHeldByAutopilotPause } from "@/lib/calendar/autopilot-hold"
 
 type Params = { params: Promise<{ brandId: string }> }
 
-// Brand-level "pause autoposting" kill switch (062_brand_autopost_pause.sql).
-// Pausing only stops publishing -- the publish cron leaves this brand's due
-// entries alone (app/api/v1/cron/publish-scheduled/route.ts); generation and
-// approval keep working.
+// Brand-level "pause Autopilot posting" switch (062_brand_autopost_pause.sql).
+// It holds only Autopilot's posts (lib/calendar/autopilot-hold.ts): the
+// publish cron leaves this brand's due Autopilot entries alone
+// (app/api/v1/cron/publish-scheduled/route.ts), while posts the user
+// scheduled themselves keep publishing on time. Generation and approval keep working.
 
-const MISSED_WHILE_PAUSED = "Skipped while autoposting was paused"
+const MISSED_WHILE_PAUSED = "Skipped while Autopilot posting was paused"
 
 const bodySchema = z.object({ paused: z.boolean() })
 
@@ -27,7 +29,7 @@ async function authorize(supabase: any, brandId: string) {
     .maybeSingle() as { data: { id: string; autopost_paused_at: string | null } | null; error: { message: string } | null }
   if (error) {
     console.error(`[brands/autopost-pause] brand ${brandId}: lookup failed:`, error.message)
-    return { error: NextResponse.json(buildError(ErrorCodes.INTERNAL_ERROR, "Couldn't load autoposting state."), { status: 500 }) }
+    return { error: NextResponse.json(buildError(ErrorCodes.INTERNAL_ERROR, "Couldn't load Autopilot posting state."), { status: 500 }) }
   }
   if (!brand) return { error: NextResponse.json(buildError(ErrorCodes.BRAND_NOT_FOUND, "Brand not found."), { status: 404 }) }
   return { brand }
@@ -38,16 +40,16 @@ async function scheduledCount(
   supabase: any,
   brandId: string,
 ): Promise<number> {
-  const { count, error } = await supabase
+  const { data, error } = await supabase
     .from("calendar_entries")
-    .select("id", { count: "exact", head: true })
+    .select("id, platform_specific_data, created_at")
     .eq("brand_id", brandId)
-    .eq("status", "scheduled")
+    .eq("status", "scheduled") as { data: { id: string; platform_specific_data: unknown; created_at: string | null }[] | null; error: { message: string } | null }
   if (error) console.error(`[brands/autopost-pause] brand ${brandId}: scheduled count failed:`, error.message)
-  return count ?? 0
+  return (data ?? []).filter(isHeldByAutopilotPause).length
 }
 
-/** { paused, paused_at, scheduled_count } -- scheduled_count is what a pause would hold. */
+/** { paused, paused_at, scheduled_count } -- scheduled_count is how many Autopilot posts a pause would hold. */
 export async function GET(_request: Request, { params }: Params) {
   const { brandId } = await params
   let supabase
@@ -104,7 +106,7 @@ export async function POST(request: Request, { params }: Params) {
       const { error } = await (supabase.from("brands") as any).update({ autopost_paused_at: pausedAt }).eq("id", brandId)
       if (error) {
         console.error(`[brands/autopost-pause] brand ${brandId}: pause failed:`, error.message)
-        return NextResponse.json(buildError(ErrorCodes.INTERNAL_ERROR, "Couldn't pause autoposting. Please try again."), { status: 500 })
+        return NextResponse.json(buildError(ErrorCodes.INTERNAL_ERROR, "Couldn't pause Autopilot posting. Please try again."), { status: 500 })
       }
       console.log(`[brands/autopost-pause] brand ${brandId}: autoposting paused`)
     }
@@ -118,17 +120,18 @@ export async function POST(request: Request, { params }: Params) {
 
   const { data: scheduled, error: listError } = await supabase
     .from("calendar_entries")
-    .select("id, scheduled_date, scheduled_time")
+    .select("id, scheduled_date, scheduled_time, platform_specific_data, created_at")
     .eq("brand_id", brandId)
-    .eq("status", "scheduled") as { data: { id: string; scheduled_date: string; scheduled_time: string | null }[] | null; error: { message: string } | null }
+    .eq("status", "scheduled") as { data: { id: string; scheduled_date: string; scheduled_time: string | null; platform_specific_data: unknown; created_at: string | null }[] | null; error: { message: string } | null }
   if (listError) {
     console.error(`[brands/autopost-pause] brand ${brandId}: listing scheduled entries failed:`, listError.message)
-    return NextResponse.json(buildError(ErrorCodes.INTERNAL_ERROR, "Couldn't resume autoposting. Please try again."), { status: 500 })
+    return NextResponse.json(buildError(ErrorCodes.INTERNAL_ERROR, "Couldn't resume Autopilot posting. Please try again."), { status: 500 })
   }
 
-  // Same IST due-time parsing the publish cron uses.
+  // Same IST due-time parsing the publish cron uses. Only the Autopilot posts
+  // the pause actually held; manual ones were never held.
   const now = Date.now()
-  const overdueIds = (scheduled ?? []).filter((e) => scheduledEntryDueAt(e.scheduled_date, e.scheduled_time).getTime() < now).map((e) => e.id)
+  const overdueIds = (scheduled ?? []).filter(isHeldByAutopilotPause).filter((e) => scheduledEntryDueAt(e.scheduled_date, e.scheduled_time).getTime() < now).map((e) => e.id)
 
   let missedCount = 0
   if (overdueIds.length > 0) {
@@ -142,7 +145,7 @@ export async function POST(request: Request, { params }: Params) {
     if (missError) {
       // Still paused: clearing the pause now would publish them all late.
       console.error(`[brands/autopost-pause] brand ${brandId}: marking ${overdueIds.length} overdue entries missed failed:`, missError.message)
-      return NextResponse.json(buildError(ErrorCodes.INTERNAL_ERROR, "Couldn't resume autoposting. Please try again."), { status: 500 })
+      return NextResponse.json(buildError(ErrorCodes.INTERNAL_ERROR, "Couldn't resume Autopilot posting. Please try again."), { status: 500 })
     }
     missedCount = missed?.length ?? 0
   }
@@ -151,7 +154,7 @@ export async function POST(request: Request, { params }: Params) {
   const { error: resumeError } = await (supabase.from("brands") as any).update({ autopost_paused_at: null }).eq("id", brandId)
   if (resumeError) {
     console.error(`[brands/autopost-pause] brand ${brandId}: resume failed after marking ${missedCount} missed:`, resumeError.message)
-    return NextResponse.json(buildError(ErrorCodes.INTERNAL_ERROR, "Couldn't resume autoposting. Please try again."), { status: 500 })
+    return NextResponse.json(buildError(ErrorCodes.INTERNAL_ERROR, "Couldn't resume Autopilot posting. Please try again."), { status: 500 })
   }
 
   console.log(`[brands/autopost-pause] brand ${brandId}: autoposting resumed, ${missedCount} overdue entr${missedCount === 1 ? "y" : "ies"} marked missed`)

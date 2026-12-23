@@ -7,11 +7,11 @@ import { Button } from "@/components/ui/button"
 import { useAutopostPause, useSetAutopostPause } from "@/hooks/useAutopostPause"
 
 /**
- * "Pause all autoposting" / "Resume autoposting" -- the brand-level kill
- * switch (app/api/v1/brands/[brandId]/autopost-pause). Pausing stops
- * publishing only; generation and approval keep working. Pausing asks for
- * confirmation with the number of scheduled posts it will hold; resuming
- * reports how many overdue posts were marked missed instead of publishing late.
+ * "Pause Autopilot posting" / "Resume Autopilot posting" -- the brand-level
+ * switch (app/api/v1/brands/[brandId]/autopost-pause). It holds only
+ * Autopilot's posts; posts the user scheduled themselves always publish on
+ * time. Pausing asks for confirmation with the number of Autopilot posts it
+ * will hold; resuming reports how many overdue ones were marked missed.
  */
 export function AutopostPauseControl({ brandId }: { brandId: string }) {
   const { data: state, isLoading } = useAutopostPause(brandId)
@@ -32,7 +32,7 @@ export function AutopostPauseControl({ brandId }: { brandId: string }) {
   function resume() {
     setPause.mutate(false, {
       onSuccess: ({ missed_count }) => {
-        if (missed_count > 0) setToast(`${missed_count} post${missed_count === 1 ? " was" : "s were"} skipped while paused — reschedule ${missed_count === 1 ? "it" : "them"} from the calendar`)
+        if (missed_count > 0) setToast(`${missed_count} post${missed_count === 1 ? " was" : "s were"} skipped while Autopilot was paused — reschedule ${missed_count === 1 ? "it" : "them"} from the calendar`)
       },
     })
   }
@@ -42,12 +42,12 @@ export function AutopostPauseControl({ brandId }: { brandId: string }) {
       {state.paused ? (
         <Button type="button" onClick={resume} disabled={busy} className="h-9 shrink-0 gap-1.5 rounded-full bg-emerald-600 px-4 font-semibold text-white hover:bg-emerald-700">
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <PlayCircle className="h-4 w-4" />}
-          Resume autoposting
+          Resume Autopilot posting
         </Button>
       ) : (
         <Button type="button" variant="outline" onClick={() => setConfirmOpen(true)} disabled={busy} className="h-9 shrink-0 gap-1.5 rounded-full border-amber-300 px-4 font-semibold text-amber-800 hover:bg-amber-50">
           <PauseCircle className="h-4 w-4" />
-          Pause all autoposting
+          Pause Autopilot posting
         </Button>
       )}
       {setPause.error && <p className="text-xs text-destructive">{setPause.error.message}</p>}
@@ -56,12 +56,12 @@ export function AutopostPauseControl({ brandId }: { brandId: string }) {
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
           <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 space-y-4 rounded-xl border bg-background p-6 shadow-xl">
-            <Dialog.Title className="text-lg font-semibold">Pause all autoposting?</Dialog.Title>
+            <Dialog.Title className="text-lg font-semibold">Pause Autopilot posting?</Dialog.Title>
             <Dialog.Description className="text-sm text-muted-foreground">
               {held === 0
-                ? "Nothing is scheduled right now. While paused, nothing will publish."
-                : `${held} scheduled post${held === 1 ? "" : "s"} will be held and won't publish until you resume.`}{" "}
-              Posts that come due while paused are marked missed when you resume, so you can reschedule them. Generating and approving content still works.
+                ? "No Autopilot posts are scheduled right now. While paused, Autopilot posts won't publish."
+                : `${held} scheduled Autopilot post${held === 1 ? "" : "s"} will be held and won't publish until you resume.`}{" "}
+              Posts you schedule yourself keep publishing on time. Autopilot posts that come due while paused are marked missed when you resume, so you can reschedule them.
             </Dialog.Description>
             <div className="flex justify-end gap-2">
               <Dialog.Close asChild>
@@ -74,7 +74,7 @@ export function AutopostPauseControl({ brandId }: { brandId: string }) {
                 onClick={() => setPause.mutate(true, { onSuccess: () => setConfirmOpen(false) })}
               >
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-                Pause autoposting
+                Pause Autopilot posting
               </Button>
             </div>
           </Dialog.Content>
@@ -90,14 +90,14 @@ export function AutopostPauseControl({ brandId }: { brandId: string }) {
   )
 }
 
-/** Persistent while paused, so it's never forgotten that nothing will publish. */
+/** Persistent while paused, so it's never forgotten that Autopilot posts are held. */
 export function AutopostPausedBanner({ brandId }: { brandId: string }) {
   const { data: state } = useAutopostPause(brandId)
   if (!state?.paused) return null
   return (
     <div role="status" className="mb-6 flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
       <PauseCircle className="h-4 w-4 shrink-0" />
-      Autoposting is paused — nothing will publish.
+      Autopilot posting is paused — Autopilot posts won't publish. Posts you schedule yourself still go out on time.
     </div>
   )
 }

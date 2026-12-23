@@ -55,6 +55,7 @@ import { carouselFrameNeedsPhoto, isCarouselFrame, type CarouselFrame, type Caro
 import { renderCarouselFrames } from "@/lib/image/carousel-frames"
 import { frameLogo } from "@/lib/design/logo-settings"
 import type { PostDesign } from "@/lib/design/post-design-fields"
+import { AUTOPILOT_SOURCE } from "@/lib/calendar/autopilot-hold"
 
 // Background Autopilot worker (supabase/migrations/057_autopilot_slot_jobs.sql).
 // A Supabase Cron job calls app/api/v1/cron/autopilot-drain every 20s while
@@ -725,6 +726,9 @@ async function persistSlot(admin: Admin, job: SlotJobRow, ctx: RunContext, p: Pr
     const platformData: Record<string, unknown> = {}
     // What this item had, so its real results can be attributed later
     // (lib/ai/performance-learning.ts).
+    // Marks the post as Autopilot's: only these are held by "pause Autopilot
+    // posting" (lib/calendar/autopilot-hold.ts).
+    platformData.source = AUTOPILOT_SOURCE
     platformData.learning = {
       content_angle: slot.content_pillar ?? null,
       template: p.postDesign?.template ?? null,
