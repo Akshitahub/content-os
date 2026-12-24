@@ -28,6 +28,7 @@ export default function LegalLayout({ children }: { children: ReactNode }) {
             <Link href="/" className="hover:text-gray-900 transition-colors">Home</Link>
             <Link href="/terms" className="hover:text-gray-900 transition-colors">Terms</Link>
             <Link href="/privacy" className="hover:text-gray-900 transition-colors">Privacy</Link>
+            <Link href="/data-deletion" className="hover:text-gray-900 transition-colors">Data deletion</Link>
           </nav>
         </div>
       </footer>
