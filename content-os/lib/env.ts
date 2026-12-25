@@ -28,7 +28,8 @@ const REQUIRED_ENV_VARS = [
  *   META_APP_ID               Meta app id (Instagram API with Unified Login)
  *   META_APP_SECRET           its app secret (App settings > Basic)
  *   META_INSTAGRAM_CONFIG_ID  the Facebook Login for Business configuration id
- *   INSTAGRAM_DIRECT_USER_IDS comma-separated user ids who connect directly
+ *   INSTAGRAM_DIRECT_USER_IDS comma-separated user ids who connect directly,
+ *                             or "*" for everyone (only once Meta approves the app)
  */
 export const OPTIONAL_ENV_VARS = [
   "SOCIAL_TOKEN_KEY",

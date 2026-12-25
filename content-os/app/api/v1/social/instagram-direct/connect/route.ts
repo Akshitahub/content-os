@@ -7,7 +7,7 @@ import { PLAN_LIMITS, type UserPlan } from "@/types/app"
 import { isInternalUnlimited } from "@/lib/usage/is-internal-unlimited"
 
 // Instagram without Zernio (Instagram API with Unified Login): allowlisted
-// users only (INSTAGRAM_DIRECT_USER_IDS) while it's being proven out.
+// users only (INSTAGRAM_DIRECT_USER_IDS; "*" = everyone, once Meta approves the app).
 export async function GET(request: Request) {
   console.log("[social/instagram-direct/connect] GET called")
 

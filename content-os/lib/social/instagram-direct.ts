@@ -9,10 +9,20 @@ import crypto from "crypto"
  * whether direct is on from the social-connections GET, never from here.
  */
 
-/** True only for user ids listed in INSTAGRAM_DIRECT_USER_IDS (comma-separated). */
+/**
+ * Who connects Instagram directly: user ids listed in INSTAGRAM_DIRECT_USER_IDS
+ * (comma-separated), or everyone when it holds "*".
+ *
+ * "*" is for after Meta approves the app (App Review + app set to Live):
+ * while the app is in development mode only people with a role on it can
+ * finish Meta's login, so opening it to everyone earlier would break
+ * Connect for them. Needs the Meta app credentials too -- without them
+ * nobody is sent to a login that can't work.
+ */
 export function isInstagramDirectEnabled(userId: string): boolean {
+  if (!process.env.META_APP_ID || !process.env.META_APP_SECRET || !process.env.META_INSTAGRAM_CONFIG_ID) return false
   const ids = (process.env.INSTAGRAM_DIRECT_USER_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean)
-  return ids.includes(userId)
+  return ids.includes("*") || ids.includes(userId)
 }
 
 /** Must match the redirect URL saved in the app's Unified Login configuration exactly -- so no query string; the brand rides in the state. */
