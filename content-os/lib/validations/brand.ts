@@ -1,3 +1,5 @@
+import { POST_PILLARS, type PillarStyles } from "@/lib/design/pillar-styles"
+import { POST_STYLES } from "@/lib/design/post-design-fields"
 import { z } from "zod"
 import { brandBrainSchema } from "@/lib/brand-brain-profile"
 
@@ -23,6 +25,8 @@ const brandBaseSchema = z.object({
   logo_position: z.enum(["auto", "top-left", "top-right", "bottom-left", "bottom-right"]).optional(),
   // Brand Kit (077): the logo's size.
   logo_size: z.enum(["small", "medium", "large"]).optional(),
+  // Brand Kit (078): the post style for each content pillar.
+  pillar_styles: z.record(z.enum(POST_PILLARS), z.enum(POST_STYLES)).optional(),
 })
 
 // The only things a new brand needs: its name, plus a website or an
@@ -50,4 +54,5 @@ export type UpdateBrandInput = Partial<CreateBrandInput> & {
   logo_on_posts?: boolean
   logo_position?: "auto" | "top-left" | "top-right" | "bottom-left" | "bottom-right"
   logo_size?: "small" | "medium" | "large"
+  pillar_styles?: PillarStyles
 }

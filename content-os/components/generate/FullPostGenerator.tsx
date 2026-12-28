@@ -29,6 +29,7 @@ import type { GeneratedHook, GeneratedCaption, ReelScript, CarouselContent, Blog
 import { TEXT_LAYOUT_LABELS, alternateTextLayout, pickTextLayout, type TextLayoutId } from "@/lib/design/text-layouts"
 import { TextLayoutPicker } from "@/components/shared/TextLayoutPicker"
 import { defaultBodyFont } from "@/lib/design/fonts"
+import { withPillarStyle } from "@/lib/design/pillar-styles"
 import { POST_STYLES, POST_STYLE_LABEL, candidatePostDesigns, clampTextOffset, initialPostDesign, postDesignLooks, type PostDesign } from "@/lib/design/post-design-fields"
 import { DraggablePostImage, canDragPostText } from "@/components/generate/DraggablePostImage"
 import { readJsonResponse } from "@/lib/utils/read-json-response"
@@ -318,7 +319,8 @@ export function FullPostGenerator({ brandId, products }: Props) {
             before_text: caption.before_text, after_text: caption.after_text,
             notes_lines: caption.notes_lines,
           })
-          const finalDesign = design ? { ...design, aspect: aspectRatio } : null
+          // The chosen content angle's pillar style (Brand Kit); "auto" keeps the template's own.
+          const finalDesign = design ? withPillarStyle({ ...design, aspect: aspectRatio }, contentAngle === "auto" ? null : contentAngle, brand?.pillar_styles) : null
           setPostDesign(finalDesign)
           // A new version of this session's post (scored by the critic below).
           const key = `${sessionId}:${++versionCounter.current}`

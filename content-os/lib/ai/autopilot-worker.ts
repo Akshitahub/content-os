@@ -47,6 +47,7 @@ import { getPrimaryColor } from "@/lib/design/post-card-generator"
 import { ensureArtDirection } from "./art-direction"
 import { artDirectionFrom } from "./brand-brain"
 import { candidatePostDesigns, renderPostDesign, uploadDesignedPost } from "@/lib/image/post-design"
+import { withPillarStyle } from "@/lib/design/pillar-styles"
 import { critiquePost, type CriticResult } from "./critic"
 import { toSavedCritic, type SavedCritic } from "@/lib/design/critic-scores"
 import { isSubscribed } from "@/lib/usage/trial-status"
@@ -546,7 +547,9 @@ async function makeAutopilotPost(admin: Admin, job: SlotJobRow, ctx: RunContext,
     // The post as designed: its 1-4 words and script line in the frame
     // language on the clean image, in up to bestOf looks.
     const f = generated.postDesignFields
+    // Each in the slot's pillar style (Brand Kit), so a pillar's posts match.
     const designs = inSceneText ? [] : candidatePostDesigns({ ...f, template: f?.template, hasProduct: !!product, fallbackWords: [f?.suggested_overlay_text, generated.hook] }, bestOf)
+      .map((d) => withPillarStyle(d, job.slot.content_pillar, brand.pillar_styles))
     let best: { jpg: Buffer | null; design: PostDesign | null; critic: CriticResult | null } | null = null
     let candidates = 0
     for (const design of designs.length ? designs : [null]) {

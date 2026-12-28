@@ -114,6 +114,10 @@ export async function PUT(request: Request, { params }: RouteParams) {
       ;({ data: updated, error } = await runUpdate(rest))
     }
 
+    // Migration 078 not run yet: the pillar styles can't be saved.
+    if (error && /pillar_styles/.test(error.message) && /column|schema cache/i.test(error.message)) {
+      return NextResponse.json(buildError(ErrorCodes.INTERNAL_ERROR, "Post styles per pillar aren't available yet -- database migration 078 hasn't been run."), { status: 503 })
+    }
     // Migration 077 not run yet: the logo size can't be saved.
     if (error && /logo_size/.test(error.message) && /column|schema cache/i.test(error.message)) {
       return NextResponse.json(buildError(ErrorCodes.INTERNAL_ERROR, "Logo size isn't available yet -- database migration 077 hasn't been run."), { status: 503 })

@@ -4,7 +4,9 @@ import { useQuery } from "@tanstack/react-query"
 import { Loader2, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { useBrand } from "@/hooks/useBrand"
+import { useBrand, useUpdateBrand } from "@/hooks/useBrand"
+import { POST_STYLES, POST_STYLE_LABEL, type PostStyle } from "@/lib/design/post-design-fields"
+import { DEFAULT_PILLAR_STYLE, PILLAR_LABEL, POST_PILLARS, parsePillarStyles, type PostPillar } from "@/lib/design/pillar-styles"
 import { isApiError } from "@/types/api"
 import { readJsonResponse } from "@/lib/utils/read-json-response"
 import { resolveBrandPalette } from "@/lib/design/color-themes"
@@ -29,6 +31,7 @@ function jump(id: string) {
 
 export function BrandKitSection({ brandId }: { brandId: string }) {
   const { data: brand } = useBrand(brandId)
+  const update = useUpdateBrand(brandId)
   // Everything the posts are drawn from: a change in any of it redraws the preview.
   const kitKey = brand
     ? JSON.stringify([brand.logo_url, brand.logo_variant_url, brand.logo_position, brand.logo_size, brand.logo_on_posts, brand.primary_color, brand.color_palette, brand.vibe, brand.brand_brain])
@@ -46,6 +49,13 @@ export function BrandKitSection({ brandId }: { brandId: string }) {
     retry: 1,
   })
   if (!brand) return null
+  const pillarStyles = parsePillarStyles(brand.pillar_styles)
+  const setPillarStyle = (pillar: PostPillar, style: PostStyle) => {
+    // Only choices that differ from the default are stored.
+    const next = { ...pillarStyles, [pillar]: style }
+    if (style === DEFAULT_PILLAR_STYLE[pillar]) delete next[pillar]
+    update.mutate({ pillar_styles: next })
+  }
 
   const palette = resolveBrandPalette(brand)
   const fonts = resolveTypography(brand)
@@ -103,6 +113,30 @@ export function BrandKitSection({ brandId }: { brandId: string }) {
             <p className="text-xs font-medium text-muted-foreground">Logo</p>
             <p className="mt-1">{logo.show_logo ? (brand.logo_url ? `${logo.logo_size[0]!.toUpperCase()}${logo.logo_size.slice(1)}, ${corner}` : "Brand name, " + corner) : "Hidden"}</p>
           </button>
+        </div>
+
+        <div className="space-y-2">
+          <div>
+            <p className="text-xs font-medium">Style for each kind of post</p>
+            <p className="text-xs text-muted-foreground">Autopilot and new posts use these, so each kind of post looks the same every time. You can still switch any single post.</p>
+          </div>
+          <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+            {POST_PILLARS.map((pillar) => (
+              <label key={pillar} className="flex items-center justify-between gap-2 text-sm">
+                <span>{PILLAR_LABEL[pillar]}</span>
+                <select
+                  aria-label={`Style for ${PILLAR_LABEL[pillar]} posts`}
+                  value={pillarStyles[pillar] ?? DEFAULT_PILLAR_STYLE[pillar]}
+                  disabled={update.isPending}
+                  onChange={(e) => setPillarStyle(pillar, e.target.value as PostStyle)}
+                  className="rounded-md border border-input bg-background px-2 py-1 text-sm"
+                >
+                  {POST_STYLES.map((st) => <option key={st} value={st}>{POST_STYLE_LABEL[st]}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+          {update.error && <p className="text-xs text-destructive">{update.error instanceof Error ? update.error.message : "Couldn't save."}</p>}
         </div>
       </CardContent>
     </Card>
