@@ -9,10 +9,10 @@ import { Label } from "@/components/ui/label"
 import { useBrand, useUpdateBrand, brandKeys } from "@/hooks/useBrand"
 import { isApiError } from "@/types/api"
 import { readJsonResponse } from "@/lib/utils/read-json-response"
-import { LOGO_POSITION_OPTIONS, frameLogo, type LogoPositionOption } from "@/lib/design/logo-settings"
+import { LOGO_POSITION_OPTIONS, LOGO_SIZE_OPTIONS, frameLogo, type LogoPositionOption, type LogoSizeOption } from "@/lib/design/logo-settings"
 
 const POSITION_LABEL: Record<LogoPositionOption, string> = {
-  auto: "Auto (emptiest corner)",
+  auto: "Auto (bottom right when free)",
   "top-left": "Top left",
   "top-right": "Top right",
   "bottom-left": "Bottom left",
@@ -62,7 +62,7 @@ export function BrandLogoSection({ brandId }: { brandId: string }) {
     }
   }
 
-  const save = (fields: { logo_on_posts?: boolean; logo_position?: LogoPositionOption }) => {
+  const save = (fields: { logo_on_posts?: boolean; logo_position?: LogoPositionOption; logo_size?: LogoSizeOption }) => {
     setError(null)
     update.mutate(fields, { onError: (err) => setError(err instanceof Error ? err.message : "Couldn't save.") })
   }
@@ -81,10 +81,10 @@ export function BrandLogoSection({ brandId }: { brandId: string }) {
   }
 
   return (
-    <Card className="lg:col-span-2">
+    <Card id="brand-logo" className="scroll-mt-20 lg:col-span-2">
       <CardHeader>
         <CardTitle className="text-sm">Brand logo</CardTitle>
-        <CardDescription>Shown small in an empty corner of your posts, the first and last carousel slides and story openers -- never over a face or the product.</CardDescription>
+        <CardDescription>Shown in the same corner of every post when it&apos;s free (like a brand&apos;s grid), and on the first and last carousel slides and story openers -- never over a face or the product.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center gap-3">
@@ -114,6 +114,18 @@ export function BrandLogoSection({ brandId }: { brandId: string }) {
               className="rounded-md border border-input bg-background px-2 py-1 text-sm"
             >
               {LOGO_POSITION_OPTIONS.map((pos) => <option key={pos} value={pos}>{POSITION_LABEL[pos]}</option>)}
+            </select>
+          </div>
+          <div className="flex items-center gap-2">
+            <Label htmlFor="logo-size" className="text-sm">Size</Label>
+            <select
+              id="logo-size"
+              value={logo.logo_size}
+              disabled={update.isPending || !logo.show_logo}
+              onChange={(e) => save({ logo_size: e.target.value as LogoSizeOption })}
+              className="rounded-md border border-input bg-background px-2 py-1 text-sm"
+            >
+              {LOGO_SIZE_OPTIONS.map((size) => <option key={size} value={size}>{size[0]!.toUpperCase() + size.slice(1)}</option>)}
             </select>
           </div>
         </div>

@@ -6,6 +6,7 @@ import { FONT_FAMILY_NAME, type FontId } from "@/lib/design/fonts"
 import { paletteRoles, type BrandPalette } from "@/lib/design/color-themes"
 import { bestContrast, ensureContrast, hexContrast, mixHex, AA_BODY, AA_GRAPHIC } from "@/lib/design/contrast-math"
 import { sanitizeTextForCompositing } from "@/lib/image/sanitize-text-for-compositing"
+import type { LogoSizeOption } from "@/lib/design/logo-settings"
 import { fetchFrameImage, frameLogoImage, loadFrameFonts } from "@/lib/image/story-frame-compositor"
 import { resolveSubjectBoxes, type SubjectBox } from "@/lib/image/subject-boxes"
 
@@ -31,6 +32,8 @@ export interface PostCardInput {
   brandName: string
   logoUrl: string | null
   showLogo: boolean
+  /** brands.logo_size; medium when unset. */
+  logoSize?: LogoSizeOption
   headline: string
   scriptLine: string
 }
@@ -90,7 +93,7 @@ function textLines(lines: string[], x: number, y: number, size: number, lh: numb
 /** The logo (or the brand's name) at the footer's left; its height. Nothing when the brand turned it off. */
 async function footerMark(input: PostCardInput, cv: PostCardCanvas, y: number, ink: string, box: fontkit.Font): Promise<{ svg: string; composite: sharp.OverlayOptions | null; width: number }> {
   if (!input.showLogo) return { svg: "", composite: null, width: 0 }
-  const logo = await frameLogoImage(input.logoUrl, { w: cv.w, h: cv.h, safeTop: cv.safeTop, safeBottom: cv.safeBottom, side: cv.side })
+  const logo = await frameLogoImage(input.logoUrl, { w: cv.w, h: cv.h, safeTop: cv.safeTop, safeBottom: cv.safeBottom, side: cv.side }, input.logoSize ?? "medium")
   if (logo) return { svg: "", composite: { input: logo.png, left: cv.side, top: Math.round(y - logo.h / 2) }, width: logo.w }
   const name = clean(input.brandName)
   if (!name) return { svg: "", composite: null, width: 0 }

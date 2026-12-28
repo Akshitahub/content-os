@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { BrandDetailTabs } from "@/components/brands/BrandDetailTabs"
 import { BrandBrainSection } from "@/components/brands/BrandBrainSection"
 import { BrandLookSection } from "@/components/brands/BrandLookSection"
+import { BrandKitSection } from "@/components/brands/BrandKitSection"
 import { BrandLogoSection } from "@/components/brands/BrandLogoSection"
 import { BrandPhotosStrip } from "@/components/brands/BrandPhotosStrip"
 import { CustomerPhotosStrip } from "@/components/brands/CustomerPhotosStrip"
@@ -165,6 +166,7 @@ export default async function BrandDetailPage({ params }: PageProps) {
               </Card>
             )}
 
+            <BrandKitSection brandId={brandId} />
             <BrandBrainSection brandId={brandId} />
             <BrandLookSection brandId={brandId} />
             <BrandLogoSection brandId={brandId} />

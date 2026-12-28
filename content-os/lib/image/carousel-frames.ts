@@ -91,6 +91,7 @@ export async function renderCarouselFrames(
     const frame: StoryFrameSlide = {
       ...toFrame(slide, brand),
       logo_position: spot,
+      logo_size: logo.logo_size,
       type_scale: CAROUSEL_HEADLINE_PX,
       counter: n > 1 ? `${i + 1}/${n}` : null,
       swipe_cue: n > 1 && i === 0,

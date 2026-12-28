@@ -114,7 +114,7 @@ export function BrandBrainSection({ brandId }: { brandId: string }) {
   )
 
   return (
-    <Card className="lg:col-span-2">
+    <Card id="brand-brain" className="scroll-mt-20 lg:col-span-2">
       <CardHeader className="cursor-pointer" onClick={() => setOpen((o) => !o)}>
         <div className="flex items-center justify-between gap-2">
           <div>

@@ -18,6 +18,7 @@ export interface StoryExportSlide extends StoryFrameFields {
   logo_url?: string | null
   logo_variant_url?: string | null
   logo_position?: "auto" | "top-left" | "top-right" | "bottom-left" | "bottom-right" | null
+  logo_size?: "small" | "medium" | "large" | null
   show_logo?: boolean | null
   type: "hook" | "reveal" | "buildup" | "cta"
   text: string

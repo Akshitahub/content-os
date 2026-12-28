@@ -53,7 +53,7 @@ export async function renderPostDesign(
     const logo = frameLogo(brand)
     return renderNotesCard({
       palette: resolveBrandPalette(brand), fontId: resolveTypography(brand as BrandRow).heading, brandName: brand.name,
-      logoUrl: logo.logo_url, showLogo: logo.show_logo, headline: d.big_words, scriptLine: d.script_line, lines: d.note_lines,
+      logoUrl: logo.logo_url, showLogo: logo.show_logo, logoSize: logo.logo_size, headline: d.big_words, scriptLine: d.script_line, lines: d.note_lines,
     }, canvasForAspect(aspect))
   }
   if (d.template === "before_after" && d.panels) {
@@ -61,7 +61,7 @@ export async function renderPostDesign(
     const cv = canvasForAspect(aspect)
     return renderBeforeAfterCard({
       palette: resolveBrandPalette(brand), fontId: resolveTypography(brand as BrandRow).heading, brandName: brand.name,
-      logoUrl: logo.logo_url, showLogo: logo.show_logo, headline: d.big_words, scriptLine: d.script_line,
+      logoUrl: logo.logo_url, showLogo: logo.show_logo, logoSize: logo.logo_size, headline: d.big_words, scriptLine: d.script_line,
       before: d.panels.before, after: d.panels.after, photoUrl: baseImageUrl, subjectBoxes: subjectBoxes ?? null,
     }, cv)
   }

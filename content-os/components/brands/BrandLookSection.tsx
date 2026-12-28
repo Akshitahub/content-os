@@ -147,7 +147,7 @@ export function BrandLookSection({ brandId }: { brandId: string }) {
   }
 
   return (
-    <Card className="lg:col-span-2">
+    <Card id="brand-look" className="scroll-mt-20 lg:col-span-2">
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>

@@ -11,6 +11,7 @@ import { sanitizeTextForCompositing } from "@/lib/image/sanitize-text-for-compos
 import type { StoryFrame, StoryFrameFields } from "@/lib/ai/story-frames"
 import { frameDisplayFont } from "@/lib/design/carousel-frames"
 import { plainBackgroundColor, resolveSubjectBoxes, type SubjectBox } from "@/lib/image/subject-boxes"
+import { LOGO_SIZE_SCALE, type LogoSizeOption } from "@/lib/design/logo-settings"
 
 /** Feed post designs (lib/design/post-templates.ts bold_statement / product_focus / quote_card / minimal). */
 export type PostFrame = "post_bold" | "post_product" | "post_quote" | "post_minimal" | "post_listicle" | "post_festive" | "post_review" | "post_stat"
@@ -81,6 +82,8 @@ export interface StoryFrameSlide extends Omit<StoryFrameFields, "frame"> {
   logo_position?: LogoPosition | null
   /** false = no logo / name on this frame (brands.logo_on_posts). */
   show_logo?: boolean | null
+  /** The logo's size (brands.logo_size); medium when unset. */
+  logo_size?: LogoSizeOption | null
   /** Where the photo's subject is (lib/image/subject-boxes.ts); absent = stored or detected at render. */
   subject_boxes?: SubjectBox[] | null
   /** "full" keeps a studio / catalogue shot full-bleed; default: cut out onto the brand colour. */
@@ -869,23 +872,25 @@ interface Ctx {
 
 
 export const LOGO_POSITIONS = ["auto", "top-left", "top-right", "bottom-left", "bottom-right"] as const
+/** The corners "auto" tries, in order, so a brand's posts put the logo in the same spot (headlines sit at the top, so bottom-right first). */
+export const AUTO_LOGO_ORDER: readonly Exclude<LogoPosition, "auto">[] = ["bottom-right", "top-right", "bottom-left", "top-left"]
 export type LogoPosition = (typeof LOGO_POSITIONS)[number]
 
-/** The logo's box: about 8% of the canvas width; a wide wordmark gets up to twice that, kept as short. */
-function logoBox(cv: FrameCanvas, aspect: number): { w: number; h: number } {
-  const unit = Math.round(cv.w * 0.08)
+/** The logo's box: about 8% of the canvas width at medium (brands.logo_size); a wide wordmark gets up to twice that, kept as short. */
+function logoBox(cv: FrameCanvas, aspect: number, size: LogoSizeOption = "medium"): { w: number; h: number } {
+  const unit = Math.round(cv.w * (LOGO_SIZE_SCALE[size] ?? LOGO_SIZE_SCALE.medium))
   const w = aspect > 2 ? Math.min(unit * 2, Math.round(unit * 0.55 * aspect)) : unit
   return { w, h: Math.max(1, Math.round(w / aspect)) }
 }
 
 /** A logo file at its mark size, and its mean luminance (0 dark .. 1 light). Null if unreadable. */
-async function logoImage(url: string | null | undefined, cv: FrameCanvas): Promise<{ png: Buffer; w: number; h: number; lum: number } | null> {
+async function logoImage(url: string | null | undefined, cv: FrameCanvas, size: LogoSizeOption = "medium"): Promise<{ png: Buffer; w: number; h: number; lum: number } | null> {
   if (!url) return null
   const bytes = await fetchImage(url)
   if (!bytes) return null
   try {
     const meta = await sharp(bytes).metadata()
-    const { w, h } = logoBox(cv, (meta.width ?? 1) / Math.max(1, meta.height ?? 1))
+    const { w, h } = logoBox(cv, (meta.width ?? 1) / Math.max(1, meta.height ?? 1), size)
     const png = await sharp(bytes).resize(w, h, { fit: "inside" }).ensureAlpha().png().toBuffer()
     const { data, info } = await sharp(png).raw().toBuffer({ resolveWithObject: true })
     let sum = 0, n = 0
@@ -909,8 +914,9 @@ async function logoImage(url: string | null | undefined, cv: FrameCanvas): Promi
  * variant, whichever reads on the photo there.
  */
 async function placeMark(slide: StoryFrameSlide, overlay: Buffer, base: Buffer, subjects: Rect[], cv: FrameCanvas, displayId: FontId, display: fontkit.Font, fontFiles: string[]): Promise<Buffer> {
-  const logo = await logoImage(slide.logo_url, cv)
-  const variant = logo ? await logoImage(slide.logo_variant_url, cv) : null
+  const size = slide.logo_size ?? "medium"
+  const logo = await logoImage(slide.logo_url, cv, size)
+  const variant = logo ? await logoImage(slide.logo_variant_url, cv, size) : null
   const name = logo ? "" : clean(slide.brand_name)
   if (!logo && !name) return overlay
   const nameSize = Math.round(cv.w * 0.034)
@@ -940,8 +946,12 @@ async function placeMark(slide: StoryFrameSlide, overlay: Buffer, base: Buffer, 
   const free = corners.filter((c) => !busy(c.r) && !subjects.some((sub) => rectsIntersect(c.r, sub)))
   if (free.length === 0) return overlay
   const wanted = slide.logo_position && slide.logo_position !== "auto" ? free.find((c) => c.pos === slide.logo_position) : undefined
+  // "auto": the first free corner in one fixed order, so the logo sits in
+  // the same spot across a brand's grid; a chosen corner that's taken falls
+  // back to the free corner farthest from the text.
   const dist = (c: { r: Rect }) => Math.hypot((c.r.x0 + c.r.x1) / 2 - text.x, (c.r.y0 + c.r.y1) / 2 - text.y)
-  const at = wanted ?? free.reduce((a, b) => (dist(b) > dist(a) ? b : a))
+  const auto = slide.logo_position && slide.logo_position !== "auto" ? undefined : AUTO_LOGO_ORDER.map((pos) => free.find((c) => c.pos === pos)).find(Boolean)
+  const at = wanted ?? auto ?? free.reduce((a, b) => (dist(b) > dist(a) ? b : a))
   // The photo under the corner decides light or dark.
   const under = await regionLuminance(base, { x: at.r.x0 / cv.w, y: at.r.y0 / cv.h, w: mw / cv.w, h: mh / cv.h }).catch(() => null)
   const bgLum = under?.mean ?? 0.5

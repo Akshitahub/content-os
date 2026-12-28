@@ -132,6 +132,7 @@ function toExportSlide(story: StorySlide, productImageSource: string | null | un
     logo_variant_url: mark?.logo_variant_url ?? null,
     logo_position: mark?.logo_position ?? null,
     show_logo: mark?.show_logo ?? null,
+    logo_size: mark?.logo_size ?? null,
   }
 }
 

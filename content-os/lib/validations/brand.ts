@@ -21,6 +21,8 @@ const brandBaseSchema = z.object({
   // Brand logo options (068): shown on posts, and its corner.
   logo_on_posts: z.boolean().optional(),
   logo_position: z.enum(["auto", "top-left", "top-right", "bottom-left", "bottom-right"]).optional(),
+  // Brand Kit (077): the logo's size.
+  logo_size: z.enum(["small", "medium", "large"]).optional(),
 })
 
 // The only things a new brand needs: its name, plus a website or an
@@ -47,4 +49,5 @@ export type CreateBrandInput = {
 export type UpdateBrandInput = Partial<CreateBrandInput> & {
   logo_on_posts?: boolean
   logo_position?: "auto" | "top-left" | "top-right" | "bottom-left" | "bottom-right"
+  logo_size?: "small" | "medium" | "large"
 }

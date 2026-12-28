@@ -93,6 +93,7 @@ const slideSchema = z.object({
   logo_variant_url: z.string().max(2000).nullish(),
   logo_position: z.enum(["auto", "top-left", "top-right", "bottom-left", "bottom-right"]).nullish(),
   show_logo: z.boolean().nullish(),
+  logo_size: z.enum(["small", "medium", "large"]).nullish(),
 })
 // Matches the generate route's own storyCount cap (1-10). preview: the
 // editor's live preview -- rendered, never uploaded.

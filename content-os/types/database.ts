@@ -155,6 +155,7 @@ export type Database = {
           logo_on_posts?: boolean | null
           /** auto | top-left | top-right | bottom-left | bottom-right -- migration 068. */
           logo_position?: string | null
+          logo_size?: string | null
           website_url: string | null
           instagram_handle: string | null
           ai_persona: string | null
@@ -190,6 +191,7 @@ export type Database = {
           logo_variant_url?: string | null
           logo_on_posts?: boolean | null
           logo_position?: string | null
+          logo_size?: string | null
           website_url?: string | null
           instagram_handle?: string | null
           ai_persona?: string | null
@@ -221,6 +223,7 @@ export type Database = {
           logo_variant_url?: string | null
           logo_on_posts?: boolean | null
           logo_position?: string | null
+          logo_size?: string | null
           website_url?: string | null
           instagram_handle?: string | null
           ai_persona?: string | null
