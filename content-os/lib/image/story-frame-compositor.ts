@@ -402,6 +402,37 @@ export async function cutOut(src: Buffer, bg: [number, number, number]): Promise
 }
 
 /**
+ * The clean style's catalog look (a studio shot): the product cut out and
+ * standing centred in the lower part of a soft near-white tint of the brand's
+ * base colour, a faint floor shadow, the top left free for the words.
+ */
+async function catalogCanvas(cut: { png: Buffer; w: number; h: number }, p: BrandPalette, cv: FrameCanvas): Promise<{ base: Buffer; subject: Rect }> {
+  const maxW = Math.round(cv.w * 0.7)
+  const bottom = cv.h - cv.safeBottom - Math.round(cv.h * 0.03)
+  const maxH = Math.round(cv.h * 0.58)
+  const scale = Math.min(maxW / cut.w, maxH / cut.h)
+  const sw = Math.max(1, Math.round(cut.w * scale)), sh = Math.max(1, Math.round(cut.h * scale))
+  const left = Math.round((cv.w - sw) / 2)
+  const top = bottom - sh
+  const img = await sharp(cut.png).resize(sw, sh).png().toBuffer()
+  const bg = mixHex(p.base, "#ffffff", 0.6)
+  const floor = mixHex(bg, p.deep, 0.3)
+  const svg = `<svg width="${cv.w}" height="${cv.h}" xmlns="http://www.w3.org/2000/svg"><defs><filter id="b"><feGaussianBlur stdDeviation="18"/></filter></defs><rect width="${cv.w}" height="${cv.h}" fill="${bg}"/><ellipse cx="${left + sw / 2}" cy="${top + sh - 4}" rx="${sw * 0.38}" ry="${Math.max(14, sh * 0.02)}" fill="${floor}" fill-opacity="0.5" filter="url(#b)"/></svg>`
+  const base = await sharp(Buffer.from(new Resvg(svg).render().asPng())).composite([{ input: img, left, top }]).png().toBuffer()
+  return { base, subject: { x0: left, y0: top, x1: left + sw, y1: top + sh } }
+}
+
+/**
+ * The set-straight styles on a full photo: a soft shade of the brand's deep
+ * colour at the top and bottom edges (where the words and logo sit), so
+ * text reads without heavy shadows -- the photo's middle untouched.
+ */
+async function withEdgeShade(base: Buffer, p: BrandPalette, cv: FrameCanvas): Promise<Buffer> {
+  const svg = `<svg width="${cv.w}" height="${cv.h}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.deep}" stop-opacity="0.42"/><stop offset="0.3" stop-color="${p.deep}" stop-opacity="0"/><stop offset="0.6" stop-color="${p.deep}" stop-opacity="0"/><stop offset="1" stop-color="${p.deep}" stop-opacity="0.55"/></linearGradient></defs><rect width="${cv.w}" height="${cv.h}" fill="url(#e)"/></svg>`
+  return sharp(base).composite([{ input: Buffer.from(new Resvg(svg).render().asPng()) }]).png().toBuffer()
+}
+
+/**
  * The cutout layout: the brand colour, the cut-out subject standing on one
  * side (the seed picks which) with a soft floor shadow, the other side free
  * for the text -- the annotated_product look for catalogue photography.
@@ -447,7 +478,8 @@ async function withGrain(base: Buffer, amount: number, rnd: () => number, cv: Fr
  */
 async function compose(slide: StoryFrameSlide, p: BrandPalette, rnd: () => number, cv: FrameCanvas, measure?: HeadlineMeasure): Promise<Composed> {
   // The set-straight post styles are clean photos: no grain.
-  const grainScale = slide.post_style && slide.post_style !== "playful" ? 0 : 1
+  const straight = !!slide.post_style && slide.post_style !== "playful"
+  const grainScale = straight ? 0 : 1
   const grained = (b: Buffer, amount: number, r: () => number, c: FrameCanvas) => (grainScale ? withGrain(b, amount, r, c) : Promise.resolve(b))
   const full: Rect = { x0: 0, y0: 0, x1: cv.w, y1: cv.h }
   const raw = slide.background_image_url ? await fetchImage(slide.background_image_url) : null
@@ -469,12 +501,15 @@ async function compose(slide: StoryFrameSlide, p: BrandPalette, rnd: () => numbe
   const plain = slide.photo_treatment === "full" ? null : await plainBackgroundColor(src).catch(() => null)
   const cut = plain ? await cutOut(src, plain).catch((err) => { console.error("[story-frame-compositor] cutout failed (full-bleed instead):", err instanceof Error ? err.message : err); return null }) : null
   if (cut) {
-    const { base, subject } = await cutoutCanvas(cut, p, rnd, cv)
+    const { base, subject } = slide.post_style === "clean" ? await catalogCanvas(cut, p, cv) : await cutoutCanvas(cut, p, rnd, cv)
     const m = Math.round(SUBJECT_MARGIN * cv.w)
     const subjects = [{ x0: Math.max(0, subject.x0 - m), y0: Math.max(0, subject.y0 - m), x1: Math.min(cv.w, subject.x1 + m), y1: Math.min(cv.h, subject.y1 + m) }]
     const sub = subjects[0]!
     const onRight = (sub.x0 + sub.x1) / 2 > cv.w / 2
-    const region = freeRegion(subjects, cv, measure) ?? (onRight ? { x0: 0, y0: 0, x1: sub.x0, y1: cv.h } : { x0: sub.x1, y0: 0, x1: cv.w, y1: cv.h })
+    // Catalog (clean): the words always sit across the open top, above the product.
+    const region = slide.post_style === "clean"
+      ? { x0: 0, y0: 0, x1: cv.w, y1: sub.y0 }
+      : freeRegion(subjects, cv, measure) ?? (onRight ? { x0: 0, y0: 0, x1: sub.x0, y1: cv.h } : { x0: sub.x1, y0: 0, x1: cv.w, y1: cv.h })
     return { base: await grained(base, 14, rnd, cv), photo: true, subjects, region, layout: "cutout" }
   }
 
@@ -483,7 +518,7 @@ async function compose(slide: StoryFrameSlide, p: BrandPalette, rnd: () => numbe
   // A slide planned as a split is one (the carousel's layout rhythm).
   const free = slide.layout_hint === "split" ? null : freeRegion(placed.subjects, cv, measure)
   if (free) {
-    const base = await grained(placed.img, 22, rnd, cv)
+    const base = await grained(straight ? await withEdgeShade(placed.img, p, cv) : placed.img, 22, rnd, cv)
     return { base, photo: true, subjects: placed.subjects, region: free, layout: placed.subjects.length ? "free" : "full" }
   }
 
@@ -674,6 +709,8 @@ function spanStats(bands: (RegionStats | null)[], y0: number, y1: number, cv: Fr
 const FILTERS = `<defs>
 <filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur in="SourceAlpha" stdDeviation="16"/><feOffset dy="5" result="b"/><feFlood flood-color="#000000" flood-opacity="0.5"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur in="SourceAlpha" stdDeviation="14" result="b"/><feFlood flood-color="#ffffff" flood-opacity="0.75"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<filter id="shs" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur in="SourceAlpha" stdDeviation="10"/><feOffset dy="3" result="b"/><feFlood flood-color="#000000" flood-opacity="0.32"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<filter id="glows" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur in="SourceAlpha" stdDeviation="9" result="b"/><feFlood flood-color="#ffffff" flood-opacity="0.5"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 <filter id="drop" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="9"/><feOffset dy="7" result="b"/><feFlood flood-color="#000000" flood-opacity="0.32"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 </defs>`
 
@@ -1535,7 +1572,9 @@ export async function renderFrameLayers(slide: StoryFrameSlide, canvas: FrameCan
   const isPost = slide.frame.startsWith("post_")
   const wantsMark = slide.show_logo !== false && (isPost || (slide.brand_mark ?? (slide.frame === "hook" || slide.frame === "cta"))) && !!(slide.logo_url || slide.brand_name)
   const ctx: Ctx = { cv: sub, f: { displayId, display, script, box, style: postStyle }, p, rnd, stats, bands }
-  const drawnRaw = (DRAW[slide.frame] ?? hookFrame)(ctx, drawSlide)
+  const drawnFull = (DRAW[slide.frame] ?? hookFrame)(ctx, drawSlide)
+  // Set straight: softer shadows / glows (the edge shade does the rest).
+  const drawnRaw = postStyle && postStyle !== "playful" ? drawnFull.replace(/url\(#sh\)/g, "url(#shs)").replace(/url\(#glow\)/g, "url(#glows)") : drawnFull
   const noUnderline = slide.no_underline ? drawnRaw.replace(/<rect data-underline="1"[^>]*\/>/g, "") : drawnRaw
   // The user's drag (feed posts): the words move together; the mark and
   // labels below are placed after, around wherever the words now sit.
