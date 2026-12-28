@@ -12,6 +12,7 @@ import type { StoryFrame, StoryFrameFields } from "@/lib/ai/story-frames"
 import { frameDisplayFont } from "@/lib/design/carousel-frames"
 import { plainBackgroundColor, resolveSubjectBoxes, type SubjectBox } from "@/lib/image/subject-boxes"
 import { LOGO_SIZE_SCALE, type LogoSizeOption } from "@/lib/design/logo-settings"
+import type { PostStyle } from "@/lib/design/post-design-fields"
 
 /** Feed post designs (lib/design/post-templates.ts bold_statement / product_focus / quote_card / minimal). */
 export type PostFrame = "post_bold" | "post_product" | "post_quote" | "post_minimal" | "post_listicle" | "post_festive" | "post_review" | "post_stat"
@@ -84,6 +85,8 @@ export interface StoryFrameSlide extends Omit<StoryFrameFields, "frame"> {
   show_logo?: boolean | null
   /** The logo's size (brands.logo_size); medium when unset. */
   logo_size?: LogoSizeOption | null
+  /** Feed posts: the style family (lib/design/post-design-fields.ts). None = the hand-made look. */
+  post_style?: PostStyle | null
   /** Where the photo's subject is (lib/image/subject-boxes.ts); absent = stored or detected at render. */
   subject_boxes?: SubjectBox[] | null
   /** "full" keeps a studio / catalogue shot full-bleed; default: cut out onto the brand colour. */
@@ -443,6 +446,9 @@ async function withGrain(base: Buffer, amount: number, rnd: () => number, cv: Fr
  * on a band above or below it (band).
  */
 async function compose(slide: StoryFrameSlide, p: BrandPalette, rnd: () => number, cv: FrameCanvas, measure?: HeadlineMeasure): Promise<Composed> {
+  // The set-straight post styles are clean photos: no grain.
+  const grainScale = slide.post_style && slide.post_style !== "playful" ? 0 : 1
+  const grained = (b: Buffer, amount: number, r: () => number, c: FrameCanvas) => (grainScale ? withGrain(b, amount, r, c) : Promise.resolve(b))
   const full: Rect = { x0: 0, y0: 0, x1: cv.w, y1: cv.h }
   const raw = slide.background_image_url ? await fetchImage(slide.background_image_url) : null
   let oriented: { data: Buffer; info: sharp.OutputInfo } | null = null
@@ -453,7 +459,7 @@ async function compose(slide: StoryFrameSlide, p: BrandPalette, rnd: () => numbe
       oriented = null
     }
   }
-  if (!oriented) return { base: await withGrain(paletteGradient(p, cv), 16, rnd, cv), photo: false, subjects: [], region: full, layout: "full" }
+  if (!oriented) return { base: await grained(paletteGradient(p, cv), 16, rnd, cv), photo: false, subjects: [], region: full, layout: "full" }
 
   const src = oriented.data
   const { width: W, height: H } = oriented.info
@@ -469,7 +475,7 @@ async function compose(slide: StoryFrameSlide, p: BrandPalette, rnd: () => numbe
     const sub = subjects[0]!
     const onRight = (sub.x0 + sub.x1) / 2 > cv.w / 2
     const region = freeRegion(subjects, cv, measure) ?? (onRight ? { x0: 0, y0: 0, x1: sub.x0, y1: cv.h } : { x0: sub.x1, y0: 0, x1: cv.w, y1: cv.h })
-    return { base: await withGrain(base, 14, rnd, cv), photo: true, subjects, region, layout: "cutout" }
+    return { base: await grained(base, 14, rnd, cv), photo: true, subjects, region, layout: "cutout" }
   }
 
   const boxes = await resolveSubjectBoxes(slide.background_image_url, src, slide.subject_boxes)
@@ -477,7 +483,7 @@ async function compose(slide: StoryFrameSlide, p: BrandPalette, rnd: () => numbe
   // A slide planned as a split is one (the carousel's layout rhythm).
   const free = slide.layout_hint === "split" ? null : freeRegion(placed.subjects, cv, measure)
   if (free) {
-    const base = await withGrain(placed.img, 22, rnd, cv)
+    const base = await grained(placed.img, 22, rnd, cv)
     return { base, photo: true, subjects: placed.subjects, region: free, layout: placed.subjects.length ? "free" : "full" }
   }
 
@@ -487,7 +493,7 @@ async function compose(slide: StoryFrameSlide, p: BrandPalette, rnd: () => numbe
   // panel or band, never a squeezed (cut) subject.
   if (slide.layout_hint !== "split") {
     const whole = await placePhoto(src, W, H, boxes, full, cv, { whole: true })
-    const base = await withGrain(await withCalmScrim(whole.img, p, cv), 22, rnd, cv)
+    const base = await grained(await withCalmScrim(whole.img, p, cv), 22, rnd, cv)
     return { base, photo: true, subjects: whole.subjects, region: full, layout: "full" }
   }
 
@@ -512,7 +518,7 @@ async function compose(slide: StoryFrameSlide, p: BrandPalette, rnd: () => numbe
   const inArea = await placePhoto(src, W, H, boxes, area, cv, { whole: true })
   const canvas = await sharp({ create: { width: cv.w, height: cv.h, channels: 3, background: p.base } })
     .composite([{ input: inArea.img, left: area.x0, top: area.y0 }]).png().toBuffer()
-  return { base: await withGrain(canvas, 18, rnd, cv), photo: true, subjects: inArea.subjects, region: panel, layout: tall ? "split" : "band" }
+  return { base: await grained(canvas, 18, rnd, cv), photo: true, subjects: inArea.subjects, region: panel, layout: tall ? "split" : "band" }
 }
 
 /**
@@ -678,7 +684,23 @@ interface Fonts {
   display: fontkit.Font
   script: fontkit.Font
   box: fontkit.Font
+  /** A feed post's style family; null = the hand-made look (rotation, script line, underline). */
+  style?: PostStyle | null
 }
+
+/** Set straight: no rotation, no jitter, no underline, a small caps line in place of the script. */
+const isSetStraight = (f: Fonts) => !!f.style && f.style !== "playful"
+
+/** The display face for a post style: bold = condensed caps, editorial = serif, clean = the brand's sans (Inter by default). */
+export function styleDisplayFont(style: PostStyle | null | undefined, brandFont: FontId): FontId {
+  if (style === "bold") return "anton"
+  if (style === "editorial") return "playfair"
+  if (style === "clean") return brandFont === "quicksand" ? "quicksand" : "inter"
+  return frameDisplayFont(brandFont)
+}
+
+/** How tall the headline may grow (share of the frame) in each style; the hand-made look keeps the frame's own. */
+const STYLE_HEIGHT_SHARE: Partial<Record<PostStyle, number>> = { clean: 0.11, editorial: 0.17 }
 
 const family = (id: FontId) => `'${FONT_FAMILY_NAME[id]}', sans-serif`
 /** Condensed display faces read as posters in caps; the others keep their case. */
@@ -757,8 +779,11 @@ function besideBlock(block: Block, offset: number): { x: number; anchor: Align }
  * and rotated a couple of degrees.
  */
 function displayBlock(cv: FrameCanvas, f: Fonts, words: string, zone: { y0: number; y1: number }, anchor: Zone, ink: Ink, rnd: () => number, heightShare = 0.3, accent?: { color: string | null; underline: string }): Block {
-  const share = cv.single ? Math.max(heightShare, 0.42) : heightShare
-  const maxW = cv.w - cv.side * 2 - 12
+  const straight = isSetStraight(f)
+  const styleShare = f.style ? STYLE_HEIGHT_SHARE[f.style] : undefined
+  const share = styleShare !== undefined ? Math.min(heightShare, styleShare) * (cv.single ? 1.6 : 1) : cv.single ? Math.max(heightShare, 0.42) : heightShare
+  // Clean and editorial words stay narrower than the frame, so the photo breathes.
+  const maxW = (cv.w - cv.side * 2 - 12) * (f.style === "clean" ? 0.72 : f.style === "editorial" ? 0.86 : 1)
   const fitted = fitHeadline(f.display, f.displayId, words, maxW, Math.min(cv.h * share, zone.y1 - zone.y0))
   const lines = fitted.lines
   // One type scale across a carousel: never bigger than its shared cap.
@@ -767,11 +792,12 @@ function displayBlock(cv: FrameCanvas, f: Fonts, words: string, zone: { y0: numb
   const blockH = lines.length * size * lh
   const widths = lines.map((l) => measureTextWidth(f.display, l, size))
   const blockW = widths.length ? Math.max(...widths) : 0
-  const align: Align = cv.align ?? "start"
-  const jitter = Math.max(0, Math.round(rnd() * 24))
+  // Editorial centres over a full-frame photo, like a magazine cover.
+  const align: Align = f.style === "editorial" && !cv.align ? "middle" : cv.align ?? "start"
+  const jitter = straight ? 0 : Math.max(0, Math.round(rnd() * 24))
   const left = align === "middle" ? (cv.w - blockW) / 2 : align === "end" ? cv.w - cv.side - blockW - jitter : cv.side + jitter
-  const top = anchor === "top" ? zone.y0 + Math.round(rnd() * 30) : zone.y1 - blockH - Math.round(rnd() * 30)
-  const angle = (rnd() < 0.5 ? -1 : 1) * (0.6 + rnd() * 1.2)
+  const top = anchor === "top" ? zone.y0 + (straight ? 0 : Math.round(rnd() * 30)) : zone.y1 - blockH - (straight ? 0 : Math.round(rnd() * 30))
+  const angle = straight ? 0 : (rnd() < 0.5 ? -1 : 1) * (0.6 + rnd() * 1.2)
   const cx = left + blockW / 2
   const cy = top + blockH / 2
   // The brand-colour word: the last line in accent / pop when it reads, else
@@ -781,8 +807,8 @@ function displayBlock(cv: FrameCanvas, f: Fonts, words: string, zone: { y0: numb
   const text = lines.map((l, i) => {
     const x = align === "middle" ? left + (blockW - widths[i]!) / 2 : align === "end" ? left + blockW - widths[i]! : left
     const y = top + size * (i * lh + 0.86)
-    const fill = accent && i === last && accent.color ? accent.color : ink.color
-    if (accent && i === last && !accent.color) underline = `<rect data-underline="1" x="${r1(x)}" y="${r1(y + size * 0.08)}" width="${r1(widths[i]!)}" height="${r1(Math.max(10, size * 0.09))}" rx="${r1(size * 0.04)}" fill="${accent.underline}"/>`
+    const fill = accent && i === last && accent.color && (!straight || f.style === "bold") ? accent.color : ink.color
+    if (accent && i === last && !accent.color && !straight) underline = `<rect data-underline="1" x="${r1(x)}" y="${r1(y + size * 0.08)}" width="${r1(widths[i]!)}" height="${r1(Math.max(10, size * 0.09))}" rx="${r1(size * 0.04)}" fill="${accent.underline}"/>`
     return `<text x="${r1(x)}" y="${r1(y)}" font-family="${family(f.displayId)}" font-size="${size}" font-weight="700" fill="${fill}">${esc(l)}</text>`
   }).join("")
   return { svg: `<g transform="rotate(${r1(angle)} ${r1(cx)} ${r1(cy)})" filter="url(#${ink.filter})">${underline}${text}</g>`, top, bottom: top + blockH, left, right: left + blockW, align }
@@ -792,6 +818,7 @@ function displayBlock(cv: FrameCanvas, f: Fonts, words: string, zone: { y0: numb
 function scriptLine(cv: FrameCanvas, f: Fonts, text: string, x: number, y: number, color: string, filter: string, rnd: () => number, size = 88, anchor: Align = "start"): { svg: string; width: number } {
   const t = clean(text)
   if (!t) return { svg: "", width: 0 }
+  if (isSetStraight(f)) return kickerLine(cv, f, t, x, y, color, filter, anchor)
   // From where it starts to the frame's edge; too long for one line at a
   // readable size (a narrow region beside the subject) -> two lines.
   const room = Math.max(120, anchor === "middle" ? cv.w - cv.side * 2 : (anchor === "end" ? x : cv.w - x) - cv.side)
@@ -815,6 +842,26 @@ function scriptLine(cv: FrameCanvas, f: Fonts, text: string, x: number, y: numbe
   const svgLines = lines.map((l, i) => `<text x="${r1(anchor === "end" ? ax + width - measureTextWidth(f.script, l, s) : anchor === "middle" ? ax + (width - measureTextWidth(f.script, l, s)) / 2 : ax)}" y="${r1(firstY + i * s * 0.98)}" font-family="${family(SCRIPT_FONT)}" font-size="${s}" font-weight="700" fill="${color}">${esc(l)}</text>`).join("")
   return {
     svg: `<g transform="rotate(${r1(angle)} ${r1(ax + width / 2)} ${r1(y)})" filter="url(#${filter})">${svgLines}</g>`,
+    width,
+  }
+}
+
+/** KICKER_PX: the small caps line that replaces the script line in the set-straight styles. */
+const KICKER_PX = 30
+const KICKER_TRACKING = 0.16
+
+/** The script line set straight: small spaced capitals in the sans, one line (smaller until it fits). */
+function kickerLine(cv: FrameCanvas, f: Fonts, text: string, x: number, y: number, color: string, filter: string, anchor: Align): { svg: string; width: number } {
+  const t = text.toUpperCase()
+  const room = Math.max(160, anchor === "middle" ? cv.w - cv.side * 2 : (anchor === "end" ? x : cv.w - x) - cv.side)
+  const widthAt = (s: number) => measureTextWidth(f.box, t, s) + t.length * s * KICKER_TRACKING
+  let s = KICKER_PX
+  while (s > 20 && widthAt(s) > room) s -= 2
+  const width = widthAt(s)
+  const ax = anchor === "end" ? x - width : anchor === "middle" ? x - width / 2 : x
+  const yy = Math.min(Math.max(y, cv.safeTop + s), cv.h - cv.safeBottom - s * 0.3)
+  return {
+    svg: `<text x="${r1(ax)}" y="${r1(yy)}" font-family="${family(BOX_FONT)}" font-size="${s}" font-weight="700" letter-spacing="${r1(s * KICKER_TRACKING)}" fill="${color}" filter="url(#${filter})">${esc(t)}</text>`,
     width,
   }
 }
@@ -1031,6 +1078,13 @@ function scriptAt(ctx: Ctx, text: string, x: number, y: number, size = 88, ancho
 
 /** A script line beside a display block, aligned with it. */
 function scriptBeside(ctx: Ctx, block: Block, text: string, offset: number, y: number, size = 88): { svg: string; width: number; color: string; filter: string } {
+  if (isSetStraight(ctx.f)) {
+    // The small caps line sits right against the words: above them when the
+    // frame put its line above, below them otherwise; no offset.
+    const { x, anchor } = besideBlock(block, 0)
+    const ky = y < block.top ? block.top - KICKER_PX * 0.9 : block.bottom + KICKER_PX * 1.9
+    return scriptAt(ctx, text, x, ky, KICKER_PX, anchor)
+  }
   const { x, anchor } = besideBlock(block, offset)
   return scriptAt(ctx, text, x, y, size, anchor)
 }
@@ -1228,8 +1282,15 @@ function postQuoteFrame(ctx: Ctx, s: StoryFrameSlide): string {
   const z = zones(cv)[zone]
   const block = displayBlock(cv, ctx.f, clean(s.big_words) || clean(s.text), { y0: z.y0 + 120, y1: z.y1 }, zone, ink, ctx.rnd, 0.26, accent)
   const markColor = brandColorOver(ctx.p, ink, ctx.stats[zone]) ?? ink.color
-  const quote = `<text x="${r1(block.left - 10)}" y="${r1(block.top + 40)}" font-family="${family(SCRIPT_FONT)}" font-size="260" font-weight="700" fill="${markColor}" filter="url(#${ink.filter})">&#8220;</text>`
   const scriptY = zone === "top" ? clampY(cv, block.bottom + 110) : clampY(cv, block.top - 40)
+  // Set straight: the mark in the headline's own face, above the words (and
+  // above the small caps line when that sits on top), aligned with them.
+  const straight = isSetStraight(ctx.f)
+  const kickerAbove = straight && !!clean(s.script_line ?? "") && scriptY < block.top
+  const markX = straight ? besideBlock(block, 0) : null
+  const quote = straight
+    ? `<text x="${r1(markX!.x)}" y="${r1(block.top - (kickerAbove ? KICKER_PX * 2.2 : 12))}" text-anchor="${markX!.anchor}" font-family="${family(ctx.f.displayId)}" font-size="140" font-weight="700" fill="${markColor}" filter="url(#${ink.filter})">&#8220;</text>`
+    : `<text x="${r1(block.left - 10)}" y="${r1(block.top + 40)}" font-family="${family(SCRIPT_FONT)}" font-size="260" font-weight="700" fill="${markColor}" filter="url(#${ink.filter})">&#8220;</text>`
   const script = scriptBeside(ctx, block, s.script_line ?? "", 30, scriptY, 84)
   return quote + block.svg + script.svg
 }
@@ -1434,7 +1495,8 @@ export async function renderFrameLayers(slide: StoryFrameSlide, canvas: FrameCan
   const cv: FrameCanvas = slide.type_scale ? { ...canvas, maxHeadline: slide.type_scale } : canvas
   const p = slide.palette ?? NEUTRAL_PALETTE
   const rnd = prng(typeof slide.seed === "number" ? slide.seed : 1)
-  const displayId: FontId = frameDisplayFont(isFontId(slide.font_id) ? slide.font_id : DEFAULT_FONT_ID)
+  const postStyle = slide.frame.startsWith("post_") ? slide.post_style ?? null : null
+  const displayId: FontId = styleDisplayFont(postStyle, isFontId(slide.font_id) ? slide.font_id : DEFAULT_FONT_ID)
   const { display, script, box, fontFiles } = await loadFonts(displayId)
   const composed: Composed = slide.frame === "slide_type"
     ? await composeType(slide, p, rnd, cv)
@@ -1472,7 +1534,7 @@ export async function renderFrameLayers(slide: StoryFrameSlide, canvas: FrameCan
   // hook / cta) -- unless the brand turned the logo off.
   const isPost = slide.frame.startsWith("post_")
   const wantsMark = slide.show_logo !== false && (isPost || (slide.brand_mark ?? (slide.frame === "hook" || slide.frame === "cta"))) && !!(slide.logo_url || slide.brand_name)
-  const ctx: Ctx = { cv: sub, f: { displayId, display, script, box }, p, rnd, stats, bands }
+  const ctx: Ctx = { cv: sub, f: { displayId, display, script, box, style: postStyle }, p, rnd, stats, bands }
   const drawnRaw = (DRAW[slide.frame] ?? hookFrame)(ctx, drawSlide)
   const noUnderline = slide.no_underline ? drawnRaw.replace(/<rect data-underline="1"[^>]*\/>/g, "") : drawnRaw
   // The user's drag (feed posts): the words move together; the mark and

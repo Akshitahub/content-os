@@ -14,6 +14,35 @@ export type PostDesignTemplate = (typeof POST_DESIGN_TEMPLATES)[number]
 /** The looks any post can switch between; the data-bound three need their own data. */
 export const POST_DESIGN_LOOKS = ["bold_statement", "product_focus", "quote_card", "minimal"] as const satisfies readonly PostDesignTemplate[]
 
+/**
+ * The post's style family -- how its words are set, on any template:
+ *   clean     -- small sans words, lots of open photo (catalog / minimal)
+ *   bold      -- one huge condensed line in the brand colour (sport / launch)
+ *   editorial -- a serif headline with a small caps line (premium / festive)
+ *   playful   -- the hand-made look: rotation, a handwritten line, underline, grain
+ * Absent on designs saved before styles existed: they keep the hand-made look.
+ */
+export const POST_STYLES = ["clean", "bold", "editorial", "playful"] as const
+export type PostStyle = (typeof POST_STYLES)[number]
+export const POST_STYLE_LABEL: Record<PostStyle, string> = { clean: "Clean", bold: "Bold", editorial: "Editorial", playful: "Playful" }
+
+/** The style a new design of this template starts in (the user can switch). */
+export function defaultPostStyle(template: PostDesignTemplate): PostStyle {
+  switch (template) {
+    case "product_focus":
+    case "minimal":
+      return "clean"
+    case "quote_card":
+    case "festive_poster":
+    case "review_card":
+      return "editorial"
+    case "notes_app":
+      return "playful"
+    default:
+      return "bold"
+  }
+}
+
 // Room for a specific headline: "Linen that stays crisp till 6pm" (the
 // compositor breaks it into at most 3 balanced lines).
 export const POST_BIG_WORDS_MAX = 7
@@ -44,6 +73,8 @@ export interface PostDesign {
   text_offset?: { x: number; y: number }
   /** false = no accent underline under the last line. Absent = the design's default. */
   underline?: boolean
+  /** The style family (POST_STYLES). Absent = the hand-made look of designs made before styles. */
+  style?: PostStyle
 }
 
 /** How far the words may be dragged, as a fraction of the canvas each way. */
@@ -74,6 +105,7 @@ export const postDesignSchema = z.object({
   panels: z.object({ before: z.string().trim().min(1).max(120), after: z.string().trim().min(1).max(120) }).optional(),
   text_offset: z.object({ x: z.number().min(-1).max(1), y: z.number().min(-1).max(1) }).optional(),
   underline: z.boolean().optional(),
+  style: z.enum(POST_STYLES).optional(),
 })
 
 export function isPostDesignTemplate(id: PostTemplateId | string | null | undefined): id is PostDesignTemplate {
@@ -124,6 +156,11 @@ export interface PostDesignCaptionFields {
 }
 
 export function initialPostDesign(template: PostTemplateId | string | null | undefined, fields: PostDesignCaptionFields, seed = Math.floor(Math.random() * 2 ** 30)): PostDesign | null {
+  const design = initialDesignWords(template, fields, seed)
+  return design ? { ...design, style: defaultPostStyle(design.template) } : null
+}
+
+function initialDesignWords(template: PostTemplateId | string | null | undefined, fields: PostDesignCaptionFields, seed: number): PostDesign | null {
   if (!isPostDesignTemplate(template)) return null
   // A data-bound template draws only its own checked data -- without it, the bold look.
   // The number only with its list on the image: no items, no listicle.

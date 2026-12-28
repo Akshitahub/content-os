@@ -29,7 +29,7 @@ import type { GeneratedHook, GeneratedCaption, ReelScript, CarouselContent, Blog
 import { TEXT_LAYOUT_LABELS, alternateTextLayout, pickTextLayout, type TextLayoutId } from "@/lib/design/text-layouts"
 import { TextLayoutPicker } from "@/components/shared/TextLayoutPicker"
 import { defaultBodyFont } from "@/lib/design/fonts"
-import { candidatePostDesigns, clampTextOffset, initialPostDesign, postDesignLooks, type PostDesign } from "@/lib/design/post-design-fields"
+import { POST_STYLES, POST_STYLE_LABEL, candidatePostDesigns, clampTextOffset, initialPostDesign, postDesignLooks, type PostDesign } from "@/lib/design/post-design-fields"
 import { DraggablePostImage, canDragPostText } from "@/components/generate/DraggablePostImage"
 import { readJsonResponse } from "@/lib/utils/read-json-response"
 import { isApiError } from "@/types/api"
@@ -1657,9 +1657,26 @@ function PostDesignFields({ design, onChange, error }: { design: PostDesign; onC
         value={design.script_line}
         onChange={(e) => onChange({ ...design, script_line: e.target.value })}
         maxLength={120}
-        placeholder={isReview ? "Reviewer's name (only if they gave it)" : "Handwritten line under them (optional)"}
+        placeholder={isReview ? "Reviewer's name (only if they gave it)" : (design.style ?? "playful") === "playful" ? "Handwritten line under them (optional)" : "Small line beside them (optional)"}
         className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
       />
+      {design.template !== "notes_app" && design.template !== "before_after" && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-muted-foreground">Style</span>
+          {POST_STYLES.map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => onChange({ ...design, style: st })}
+              className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                (design.style ?? "playful") === st ? "border-violet-500 bg-violet-50 text-violet-700" : "border-border text-muted-foreground hover:border-violet-300"
+              }`}
+            >
+              {POST_STYLE_LABEL[st]}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-[11px] text-muted-foreground">Look</span>
         {postDesignLooks(design).map((t) => (
@@ -1701,7 +1718,7 @@ function PostDesignFields({ design, onChange, error }: { design: PostDesign; onC
               Reset position
             </button>
           )}
-          <button
+          {(design.style ?? "playful") === "playful" && <button
             type="button"
             onClick={() => onChange({ ...design, underline: design.underline === false ? undefined : false })}
             className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
@@ -1709,7 +1726,7 @@ function PostDesignFields({ design, onChange, error }: { design: PostDesign; onC
             }`}
           >
             Underline {design.underline === false ? "off" : "on"}
-          </button>
+          </button>}
         </div>
       )}
       {error && <p className="text-xs text-destructive">{error}</p>}

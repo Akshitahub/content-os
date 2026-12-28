@@ -15,9 +15,9 @@ type Params = { params: Promise<{ brandId: string }> }
 export const maxDuration = 60
 
 const SAMPLES: { label: string; design: PostDesign }[] = [
-  { label: "Bold", design: { template: "bold_statement", big_words: "New drop", script_line: "made for you", seed: 7 } },
-  { label: "Minimal", design: { template: "minimal", big_words: "Less, but better", script_line: "", seed: 11 } },
-  { label: "Product", design: { template: "product_focus", big_words: "Meet the bestseller", script_line: "", seed: 3 } },
+  { label: "Clean", design: { template: "product_focus", big_words: "Meet the bestseller", script_line: "made in small batches", seed: 3, style: "clean" } },
+  { label: "Bold", design: { template: "bold_statement", big_words: "New drop", script_line: "made for you", seed: 7, style: "bold" } },
+  { label: "Editorial", design: { template: "quote_card", big_words: "Made to be kept", script_line: "from our studio", seed: 11, style: "editorial" } },
 ]
 
 /** One of the brand's own photos (collected or product), or null for the plain palette background. */

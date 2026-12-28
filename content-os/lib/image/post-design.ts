@@ -74,6 +74,8 @@ export async function renderPostDesign(
     // Where the user dragged the words, and their underline choice.
     text_offset: d.text_offset ?? null,
     no_underline: d.underline === false,
+    // Its style family; none = the hand-made look of older designs.
+    post_style: d.style ?? null,
     quote: d.quote ?? null,
     seed: d.seed,
     callouts: d.items ?? null,
