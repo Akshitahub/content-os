@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { createClient } from "@/lib/supabase/client"
+import { InboxEmailLink } from "@/components/auth/InboxEmailLink"
 
 export default function VerifyEmailPage() {
   const searchParams = useSearchParams()
@@ -53,7 +54,7 @@ export default function VerifyEmailPage() {
         <CardDescription className="text-base">
           We sent a confirmation link to{" "}
           {email ? (
-            <span className="font-medium text-foreground">{email}</span>
+            <InboxEmailLink email={email} />
           ) : (
             "your email address"
           )}

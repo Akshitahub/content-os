@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card"
+import { InboxEmailLink } from "@/components/auth/InboxEmailLink"
 
 const schema = z.object({
   email: z.string().email("Please enter a valid email address"),
@@ -47,7 +48,7 @@ export default function ForgotPasswordPage() {
           <div className="space-y-2 text-center">
             <h1 className="text-xl font-semibold">Check your email</h1>
             <p className="text-sm text-muted-foreground">
-              If <span className="font-medium text-foreground">{sentEmail}</span> is registered,
+              If <InboxEmailLink email={sentEmail} /> is registered,
               you&apos;ll receive a reset link shortly. Check your spam folder if you don&apos;t see it
               within a minute.
             </p>

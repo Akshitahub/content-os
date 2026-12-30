@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { InboxEmailLink } from "@/components/auth/InboxEmailLink"
 
 const loginSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
@@ -183,7 +184,7 @@ export default function LoginForm() {
             <p className="font-medium">Check your inbox</p>
             <p className="text-sm text-muted-foreground">
               We sent a sign-in link to{" "}
-              <span className="font-medium text-foreground">{sentToEmail}</span>.
+              <InboxEmailLink email={sentToEmail} />.
               Check your spam folder if you don&apos;t see it within a minute.
             </p>
             <button
