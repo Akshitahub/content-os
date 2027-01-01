@@ -7,6 +7,7 @@ import { BrandDetailTabs } from "@/components/brands/BrandDetailTabs"
 import { BrandBrainSection } from "@/components/brands/BrandBrainSection"
 import { BrandLookSection } from "@/components/brands/BrandLookSection"
 import { BrandKitSection } from "@/components/brands/BrandKitSection"
+import { BrandLookCheck } from "@/components/brands/BrandLookCheck"
 import { BrandLogoSection } from "@/components/brands/BrandLogoSection"
 import { BrandPhotosStrip } from "@/components/brands/BrandPhotosStrip"
 import { CustomerPhotosStrip } from "@/components/brands/CustomerPhotosStrip"
@@ -166,6 +167,8 @@ export default async function BrandDetailPage({ params }: PageProps) {
               </Card>
             )}
 
+            {/* "Is this your brand?" -- once, for a brand added with a website. */}
+            <BrandLookCheck brandId={brandId} />
             <BrandKitSection brandId={brandId} />
             <BrandBrainSection brandId={brandId} />
             <BrandLookSection brandId={brandId} />

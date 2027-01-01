@@ -1,14 +1,12 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
 import { Loader2, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { useBrand, useUpdateBrand } from "@/hooks/useBrand"
 import { POST_STYLES, POST_STYLE_LABEL, type PostStyle } from "@/lib/design/post-design-fields"
 import { DEFAULT_PILLAR_STYLE, PILLAR_LABEL, POST_PILLARS, parsePillarStyles, type PostPillar } from "@/lib/design/pillar-styles"
-import { isApiError } from "@/types/api"
-import { readJsonResponse } from "@/lib/utils/read-json-response"
+import { useKitPreview } from "@/components/brands/useKitPreview"
 import { resolveBrandPalette } from "@/lib/design/color-themes"
 import { CURATED_FONTS, resolveTypography } from "@/lib/design/fonts"
 import { frameLogo } from "@/lib/design/logo-settings"
@@ -21,8 +19,6 @@ import { frameLogo } from "@/lib/design/logo-settings"
  * below; the preview redraws whenever any of them changes.
  */
 
-type KitPreview = { posts: { label: string; image_url: string }[]; has_photo: boolean }
-
 const fontLabel = (id: string) => CURATED_FONTS.find((f) => f.id === id)?.label ?? id
 
 function jump(id: string) {
@@ -32,22 +28,7 @@ function jump(id: string) {
 export function BrandKitSection({ brandId }: { brandId: string }) {
   const { data: brand } = useBrand(brandId)
   const update = useUpdateBrand(brandId)
-  // Everything the posts are drawn from: a change in any of it redraws the preview.
-  const kitKey = brand
-    ? JSON.stringify([brand.logo_url, brand.logo_variant_url, brand.logo_position, brand.logo_size, brand.logo_on_posts, brand.primary_color, brand.color_palette, brand.vibe, brand.brand_brain])
-    : null
-  const preview = useQuery({
-    queryKey: ["brand-kit-preview", brandId, kitKey],
-    queryFn: async (): Promise<KitPreview> => {
-      const res = await fetch(`/api/v1/brands/${brandId}/kit-preview`)
-      const json: unknown = await readJsonResponse(res)
-      if (!res.ok || isApiError(json)) throw new Error(isApiError(json) ? json.error.message : "Couldn't draw the preview.")
-      return (json as { data: KitPreview }).data
-    },
-    enabled: !!kitKey,
-    staleTime: Infinity,
-    retry: 1,
-  })
+  const preview = useKitPreview(brandId, brand)
   if (!brand) return null
   const pillarStyles = parsePillarStyles(brand.pillar_styles)
   const setPillarStyle = (pillar: PostPillar, style: PostStyle) => {

@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { CURATED_FONTS, isFontId, type FontId } from "@/lib/design/fonts"
 import { PREVIEW_FONT_CLASS } from "@/lib/design/preview-fonts"
 import { useBrandBrain, useSaveBrandBrain, type BrandBrainEdits, type BrandBrainState } from "@/hooks/useBrandBrain"
+import { useOnOpenBrandEditors } from "@/components/brands/brand-editors"
 
 // The Brand Brain fills itself (lib/ai/brand-brain-derive.ts) from the
 // brand's website, Instagram and products: differentiators, phrases and
@@ -78,6 +79,12 @@ export function BrandBrainSection({ brandId }: { brandId: string }) {
       body_font: visual?.body_font ?? "",
     })
   }
+
+  // "Edit" on the "Is this your brand?" card opens the font editor.
+  useOnOpenBrandEditors(brandId, () => {
+    setOpen(true)
+    if (!draft && data) startEdit()
+  })
 
   function onSave() {
     if (!draft) return

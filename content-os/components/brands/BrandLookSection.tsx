@@ -11,6 +11,7 @@ import { useArtDirection, useRefreshArtDirection, useSaveArtDirection } from "@/
 import { paletteRoles, type BrandPalette } from "@/lib/design/color-themes"
 import { AA_BODY, AA_GRAPHIC, bestContrast, hexContrast } from "@/lib/design/contrast-math"
 import type { ArtDirection } from "@/lib/ai/brand-brain"
+import { useOnOpenBrandEditors } from "@/components/brands/brand-editors"
 
 // "Brand look": the art direction the AI derived for this brand
 // (lib/ai/art-direction.ts, brand_brain.art_direction) -- shown, editable,
@@ -116,6 +117,10 @@ export function BrandLookSection({ brandId }: { brandId: string }) {
   const [draft, setDraft] = useState<ArtDirection | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [saved, setSaved] = useState(false)
+  // "Edit" on the "Is this your brand?" card opens the colour editor.
+  useOnOpenBrandEditors(brandId, () => {
+    if (artDirection && !draft) { setSaved(false); setDraft(artDirection) }
+  })
 
   const editing = !!draft
   const shown = draft ?? artDirection ?? null

@@ -99,8 +99,9 @@ export async function PUT(request: Request, { params }: RouteParams) {
       const { data: fresh } = await brandsTable(result.supabase!).select("brand_brain").eq("id", brandId).single() as { data: { brand_brain: unknown } | null }
       const freshBrain = fresh?.brand_brain && typeof fresh.brand_brain === "object" ? (fresh.brand_brain as Record<string, unknown>) : null
       // Also the auto / edited markers and derivation status of the self-filling
-      // Brand Brain, and what the website gave (site_design).
-      const kept = Object.fromEntries(["art_direction", "field_meta", "derivation", "site_design"].filter((k) => freshBrain?.[k] !== undefined).map((k) => [k, freshBrain![k]]))
+      // Brand Brain, what the website gave (site_design) and the "Is this your
+      // brand?" answer (look_check).
+      const kept = Object.fromEntries(["art_direction", "field_meta", "derivation", "site_design", "look_check"].filter((k) => freshBrain?.[k] !== undefined).map((k) => [k, freshBrain![k]]))
       if (Object.keys(kept).length) fields.brand_brain = { ...(fields.brand_brain as Record<string, unknown>), ...kept }
     }
     let { data: updated, error } = await runUpdate(fields)
