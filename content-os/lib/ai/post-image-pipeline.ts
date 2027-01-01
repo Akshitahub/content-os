@@ -513,8 +513,25 @@ function buildNegativeGuard(niche: string | null): string {
 // something the model must not drop), with explicit negative language
 // against the product being omitted, obscured, or swapped — same
 // positive+negative pairing convention as the rest of this file.
-export function wrapForReferenceImage(sceneDescription: string): string {
-  return `The attached reference photo shows the real product — replicate its exact appearance (shape, color, packaging, and label) faithfully into a single new photograph of this scene: ${sceneDescription}. The reference product must be clearly visible, in focus, and recognizable as the central subject — do not omit it, crop it out of frame, obscure it behind other objects, or substitute a different item in its place. Output must be ONE seamless photograph only, photographed once from a single camera angle — not a comparison, not a before/after, not a split image, not a side-by-side, not a collage, not multiple panels or frames; one continuous scene with the exact reference product naturally placed in it and clearly visible.`
+//
+// Clothing (2027-01-01): "shape, color, packaging, and label" says nothing
+// a garment is made of, and tiered / ruffled pieces came back with tiers
+// added or merged. For a fashion / apparel brand the wrapper names the
+// construction instead; every other category keeps the wording above.
+export function wrapForReferenceImage(sceneDescription: string, brandNiche?: string | null): string {
+  const apparel = isApparelNiche(brandNiche ?? null)
+  const replicate = apparel
+    ? "The attached reference photo shows the real garment — reproduce its construction exactly: the neckline, straps, hardware, closures, sleeves, waist, length, the exact number of layers or tiers, the hem shape, and the print's scale and colours. Do not add, remove or merge layers, tiers or ruffles, and do not restyle it. Put that exact garment, faithfully, into a single new photograph of this scene"
+    : "The attached reference photo shows the real product — replicate its exact appearance (shape, color, packaging, and label) faithfully into a single new photograph of this scene"
+  const placed = apparel ? "the exact reference garment, its construction unchanged," : "the exact reference product"
+  return `${replicate}: ${sceneDescription}. The reference product must be clearly visible, in focus, and recognizable as the central subject — do not omit it, crop it out of frame, obscure it behind other objects, or substitute a different item in its place. Output must be ONE seamless photograph only, photographed once from a single camera angle — not a comparison, not a before/after, not a split image, not a side-by-side, not a collage, not multiple panels or frames; one continuous scene with ${placed} naturally placed in it and clearly visible.`
+}
+
+/** A fashion / apparel brand: the same keywords as the apparel scene profile above. */
+export function isApparelNiche(niche: string | null): boolean {
+  if (!niche) return false
+  const apparel = NICHE_STYLE_PROFILES.find((profile) => profile.keywords.includes("apparel"))
+  return !!apparel?.keywords.some((k) => matchesKeyword(niche, k))
 }
 
 function simplifyPrompt(prompt: string, brandNiche: string | null, hasReferenceImage: boolean, editorial = false, subject = "", inSceneText: string | null = null): string {
@@ -533,7 +550,7 @@ function simplifyPrompt(prompt: string, brandNiche: string | null, hasReferenceI
     inSceneText ? withoutTextBans(quality) : quality,
   ].filter(Boolean).join(", ")
   if (!hasReferenceImage) return editorial ? `${EDITORIAL_LEAD} ${sceneDescription}` : sceneDescription
-  return editorial ? wrapForEditorialReference(sceneDescription) : wrapForReferenceImage(sceneDescription)
+  return editorial ? wrapForEditorialReference(sceneDescription) : wrapForReferenceImage(sceneDescription, brandNiche)
 }
 
 export type BackgroundImageResult =
@@ -893,7 +910,7 @@ export async function generatePostImage(rawOptions: GeneratePostImageOptions): P
   // most, and a photo-worded scene ahead of it turned "Editorial graphic"
   // posts into photographs.
   const sceneDescription = sceneFor(cappedImagePrompt, hasReferenceImage)
-  const wrapReference = editorial ? wrapForEditorialReference : wrapForReferenceImage
+  const wrapReference = editorial ? wrapForEditorialReference : (scene: string) => wrapForReferenceImage(scene, options.brandNiche)
   const fullPrompt = hasReferenceImage ? wrapReference(sceneDescription) : editorial ? `${EDITORIAL_LEAD} ${sceneDescription}` : sceneDescription
 
   // Passes the UNwrapped sceneDescription, not fullPrompt -- simplifyPrompt

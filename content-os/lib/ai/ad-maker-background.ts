@@ -124,7 +124,7 @@ export async function generateAdMakerBackground(
     POST_IMAGE_QUALITY_AND_NEGATIVE_GUARD,
     artDirectionImageClause(options.artDirection),
   ].filter(Boolean).join(", ")
-  const prompt = hasReferenceImage ? wrapForReferenceImage(sceneDescription) : sceneDescription
+  const prompt = hasReferenceImage ? wrapForReferenceImage(sceneDescription, options.brandNiche) : sceneDescription
 
   // Mirrors generatePostImage's retryPrompt/simplifyPrompt pattern: same
   // guard stack, but built from a shorter core (the scene preset's first
@@ -139,7 +139,7 @@ export async function generateAdMakerBackground(
     POST_IMAGE_QUALITY_AND_NEGATIVE_GUARD,
     artDirectionShortClause(options.artDirection),
   ].filter(Boolean).join(", ")
-  const fallbackPrompt = hasReferenceImage ? wrapForReferenceImage(fallbackSceneDescription) : fallbackSceneDescription
+  const fallbackPrompt = hasReferenceImage ? wrapForReferenceImage(fallbackSceneDescription, options.brandNiche) : fallbackSceneDescription
 
   return fetchBackgroundImage(prompt, fallbackPrompt, options.plan, options.isInternalUnlimitedUser, dimensions, options.productImageUrl)
 }

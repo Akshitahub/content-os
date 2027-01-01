@@ -105,7 +105,7 @@ function buildSlidePrompt(niche: string | null, vibe: Vibe, colors: string[], ro
       resolveProductSafeZoneGuard(slideType),
       POST_IMAGE_QUALITY_AND_NEGATIVE_GUARD,
     ].filter(Boolean).join(", ")
-    return point ? wrapForStyledReference(sceneDescription, point) : wrapForReferenceImage(sceneDescription)
+    return point ? wrapForStyledReference(sceneDescription, point) : wrapForReferenceImage(sceneDescription, niche)
   }
 
   // The SocioPosts-authored (and possibly user-edited) scene, when present,
@@ -166,7 +166,7 @@ function buildBriefSlidePrompt(brief: VisualBrief, niche: string | null, vibe: V
   // attached -- same reference-image path as buildSlidePrompt, with the
   // brief as the scene and the hard no-text lines added on top.
   if (productImageUrl) {
-    return (point ? (scene: string) => wrapForStyledReference(scene, point) : wrapForReferenceImage)([
+    return (point ? (scene: string) => wrapForStyledReference(scene, point) : (scene: string) => wrapForReferenceImage(scene, niche))([
       briefScene(brief),
       composition || resolveProductSafeZoneGuard(slideType),
       direction,
