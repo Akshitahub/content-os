@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import type { OccasionCategory, DashboardOccasion } from "@/lib/occasions/get-upcoming-occasions"
 import { readJsonResponse } from "@/lib/utils/read-json-response"
+import { getOccasionTopic } from "@/lib/occasions/festival-catalog"
 
 const CATEGORY_STYLES: Record<OccasionCategory, string> = {
   festival: "bg-orange-100 text-orange-700",
@@ -58,17 +59,21 @@ function CopyButton({ text, label }: { text: string; label?: string }) {
 
 interface Props {
   brandId?: string | null
+  /** That brand's niche, which picks the auto-generate topic. */
+  brandNiche?: string | null
   occasions: DashboardOccasion[]
 }
 
-export function UpcomingOccasions({ brandId, occasions: allOccasions }: Props) {
+export function UpcomingOccasions({ brandId, brandNiche, occasions: allOccasions }: Props) {
   const occasions = allOccasions.slice(0, 3)
 
   const [generating, setGenerating] = useState<Record<string, boolean>>({})
   const [generated, setGenerated] = useState<Record<string, GeneratedContent | null>>({})
   const [genErrors, setGenErrors] = useState<Record<string, string | null>>({})
 
-  async function handleAutoGenerate(occasionId: string, occasionName: string, suggestedAngle: string) {
+  // topic is the customer-facing post topic; suggestedAngle stays on the card
+  // as advice to the owner and is never sent to generation.
+  async function handleAutoGenerate(occasionId: string, occasionName: string, topic: string) {
     if (!brandId) return
     setGenerating(prev => ({ ...prev, [occasionId]: true }))
     setGenErrors(prev => ({ ...prev, [occasionId]: null }))
@@ -76,7 +81,7 @@ export function UpcomingOccasions({ brandId, occasions: allOccasions }: Props) {
       const res = await fetch(`/api/v1/brands/${brandId}/generate-occasion-content`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ occasionName, occasionAngle: suggestedAngle }),
+        body: JSON.stringify({ occasionName, occasionAngle: topic }),
       })
       const json = await readJsonResponse(res) as { data?: GeneratedContent; error?: { message: string } }
       if (res.ok && json.data) {
@@ -137,7 +142,7 @@ export function UpcomingOccasions({ brandId, occasions: allOccasions }: Props) {
                       size="sm"
                       variant="ghost"
                       className="gap-1.5 text-xs h-7 px-2"
-                      onClick={() => handleAutoGenerate(occasion.id, occasion.name, occasion.suggestedAngle)}
+                      onClick={() => handleAutoGenerate(occasion.id, occasion.name, getOccasionTopic(occasion, brandNiche))}
                       disabled={isGenerating}
                     >
                       {isGenerating ? (

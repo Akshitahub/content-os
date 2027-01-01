@@ -425,7 +425,7 @@ export default async function DashboardPage({
            * this month (Part C) -- the latter omitted entirely when there
            * isn't enough rated data yet, not shown as a placeholder. */}
           <div className="grid gap-4 md:grid-cols-2">
-            <UpcomingOccasions brandId={firstBrandId} occasions={occasions} />
+            <UpcomingOccasions brandId={firstBrandId} brandNiche={firstBrand?.niche ?? null} occasions={occasions} />
             {bestHookType && (
               <div className="rounded-xl border bg-card p-5">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Your best hook type this month</p>

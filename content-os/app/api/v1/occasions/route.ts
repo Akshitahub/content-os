@@ -42,7 +42,7 @@ export async function GET(request: Request) {
     // already applies for its own fixed "from today" window -- replicated
     // here rather than calling that function directly since this route's
     // window is caller-supplied instead.
-    const occasions = all.filter((o): o is DashboardOccasion => !!o.category && !!o.suggestedAngle)
+    const occasions = all.filter((o): o is DashboardOccasion => !!o.category && !!o.suggestedAngle && !!o.topic)
     return NextResponse.json({ data: occasions })
   } catch (err) {
     console.error("[occasions] GET unexpected error:", err instanceof Error ? err.message : err)

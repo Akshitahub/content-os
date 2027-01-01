@@ -8,12 +8,13 @@ export type UpcomingOccasion = FestivalCatalogEntry & {
   occurrenceDate: Date
 }
 
-/** Narrowed for the dashboard card, where category/suggestedAngle are
+/** Narrowed for the dashboard card, where category/suggestedAngle/topic are
  * guaranteed present (see getUpcomingOccasions's filter below) rather than
  * the optional-on-the-shared-catalog types FestivalCatalogEntry declares. */
 export type DashboardOccasion = UpcomingOccasion & {
   category: OccasionCategory
   suggestedAngle: string
+  topic: string
 }
 
 /**
@@ -99,7 +100,7 @@ export async function getFestivalOccasionsInWindow(startDate: Date, days: number
  */
 export async function getUpcomingOccasions(daysAhead = 14): Promise<DashboardOccasion[]> {
   const all = await getFestivalOccasionsInWindow(new Date(), daysAhead)
-  return all.filter((o): o is DashboardOccasion => !!o.category && !!o.suggestedAngle)
+  return all.filter((o): o is DashboardOccasion => !!o.category && !!o.suggestedAngle && !!o.topic)
 }
 
 /**
