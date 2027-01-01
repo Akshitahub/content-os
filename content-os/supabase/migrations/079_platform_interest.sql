@@ -10,13 +10,15 @@ CREATE TABLE IF NOT EXISTS public.platform_interest (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   -- facebook | threads | pinterest | linkedin | youtube | twitter
-  platform text NOT NULL,
+  platform text NOT NULL CHECK (platform IN ('facebook', 'threads', 'pinterest', 'linkedin', 'youtube', 'twitter')),
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (user_id, platform)
 );
 
 ALTER TABLE public.platform_interest ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "users_select_own_platform_interest" ON public.platform_interest
+DROP POLICY IF EXISTS "users_read_own_platform_interest" ON public.platform_interest;
+CREATE POLICY "users_read_own_platform_interest" ON public.platform_interest
   FOR SELECT USING (user_id = auth.uid());
-CREATE POLICY "users_insert_own_platform_interest" ON public.platform_interest
+DROP POLICY IF EXISTS "users_add_own_platform_interest" ON public.platform_interest;
+CREATE POLICY "users_add_own_platform_interest" ON public.platform_interest
   FOR INSERT WITH CHECK (user_id = auth.uid());
