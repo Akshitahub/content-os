@@ -6,7 +6,7 @@ import type { BrandRow } from "@/types/database"
 import { PLAN_LIMITS } from "@/types/app"
 import type { UserPlan } from "@/types/app"
 import { isInternalUnlimited } from "@/lib/usage/is-internal-unlimited"
-import { applyWebsiteDesign, colorColumnsFrom, siteDesignFrom } from "@/lib/brand-website-design"
+import { applyWebsiteDesign, colorColumnsFrom, saveBrandFonts, siteDesignFrom } from "@/lib/brand-website-design"
 import { scheduleArtDirection } from "@/lib/ai/art-direction"
 import { scheduleBrandPhotoSync } from "@/lib/brand-photos"
 import { scheduleBrandBrainDerivation } from "@/lib/ai/brand-brain-derive"
@@ -135,7 +135,7 @@ export async function POST(request: Request) {
     }
 
     // Its art direction (lib/ai/art-direction.ts), derived after the response.
-    if (brand?.id) scheduleArtDirection(brand.id, websiteUrl ? { before: (admin) => applyWebsiteDesign(admin, brand.id, websiteDesign ?? null) } : {})
+    if (brand?.id) scheduleArtDirection(brand.id, websiteUrl ? { before: (admin) => applyWebsiteDesign(admin, brand.id, websiteDesign ?? null), then: (admin) => saveBrandFonts(admin, brand.id) } : {})
     // Its real photos (website + Instagram, lib/brand-photos.ts), collected after the response.
     if (brand?.id) scheduleBrandPhotoSync(brand.id)
     // Its Brand Brain fills itself from the website / Instagram (lib/ai/brand-brain-derive.ts).

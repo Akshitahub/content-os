@@ -8,6 +8,7 @@
  */
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
+import { chooseBrandFonts, mapSiteFont } from "@/lib/design/fonts"
 import { collectBrandDesignSignals, parseColor, stylesheetLinks, type BrandDesignSignals } from "@/lib/web/brand-design-signals"
 
 const dir = join(process.cwd(), "scripts", "fixtures", "brand-design")
@@ -110,6 +111,24 @@ async function main() {
     const broken = await collectBrandDesignSignals("<html><style>:root{--color-button: #zzz;}} { a {</style>", "https://y.example/", { fetchText: async () => null })
     check("broken CSS: no colour, no throw", broken.primary_color === null)
   }
+
+  // ── Site fonts -> our five, and the heading / body order ───────────────
+  console.log("\nfonts")
+  const map: [string, string | null][] = [
+    ["Cormorant", "playfair"], ["Playfair Display", "playfair"], ["DM Serif Display", "playfair"], ["Libre Baskerville", "playfair"],
+    ["Assistant", "inter"], ["Inter", "inter"], ["Helvetica Neue", "inter"], ["Montserrat", "inter"], ["Poppins", "inter"],
+    ["Bebas Neue", "anton"], ["Oswald", "anton"], ["Roboto Condensed", "anton"], ["Anton", "anton"],
+    ["Quicksand", "quicksand"], ["Nunito", "quicksand"], ["Varela Round", "quicksand"], ["Fredoka", "quicksand"],
+    ["Dancing Script", "caveat"], ["Pacifico", "caveat"], ["Great Vibes", "caveat"], ["Caveat", "caveat"],
+    ["Zqxy Custom", null], ["", null],
+  ]
+  for (const [name, want] of map) check(`${name || "(empty)"} -> ${want}`, mapSiteFont(name) === want, mapSiteFont(name))
+  const logoFirst = chooseBrandFonts({ logoLettering: "script", siteHeadingFont: "Cormorant", siteBodyFont: "Assistant", vibe: "bold" })
+  check("logo lettering beats the site heading font", logoFirst.heading === "caveat" && logoFirst.heading_source === "logo", logoFirst)
+  const siteNext = chooseBrandFonts({ logoLettering: "none", siteHeadingFont: "Cormorant", siteBodyFont: "Nunito", vibe: "bold" })
+  check("then the site heading font; readable site body kept", siteNext.heading === "playfair" && siteNext.heading_source === "site" && siteNext.body === "quicksand", siteNext)
+  const vibeLast = chooseBrandFonts({ siteHeadingFont: "Zqxy Custom", siteBodyFont: "Bebas Neue", vibe: "luxury" })
+  check("vibe rule last; unreadable site body -> inter", vibeLast.heading === "playfair" && vibeLast.heading_source === "vibe" && vibeLast.body === "inter" && vibeLast.body_source === "default", vibeLast)
 
   console.log(failures ? `\n${failures} failed` : "\nall passed")
   process.exit(failures ? 1 : 0)

@@ -50,7 +50,8 @@ export interface DerivedBrain {
   facts: { differentiators: string[] }
   voice: { phrases_to_avoid: string[]; claims_never_to_make: string[] }
   strategy: { objections: string[] }
-  visual: { avoid_visuals: string[]; photography_style?: string; heading_font: string; body_font: string }
+  /** Fonts are left out for a brand added with a website: those come from its logo and site (lib/brand-website-design.ts saveBrandFonts). */
+  visual: { avoid_visuals: string[]; photography_style?: string; heading_font?: string; body_font?: string }
 }
 
 const MAX_PAGE_CHARS = 3500
@@ -216,6 +217,8 @@ export async function deriveBrandBrain(db: Db, brand: BrandRow): Promise<Derivat
 
   const art = artDirectionFrom(brand)
   const typography = resolveTypography({ ...brand, brand_brain: null })
+  const rawBrain = brand.brand_brain && typeof brand.brand_brain === "object" ? (brand.brand_brain as Record<string, unknown>) : null
+  const fromWebsite = !!rawBrain?.site_design
   const brain: DerivedBrain = {
     facts: { differentiators: dedupe(kept.map((x) => x.text)).slice(0, 6) },
     voice: {
@@ -226,8 +229,8 @@ export async function deriveBrandBrain(db: Db, brand: BrandRow): Promise<Derivat
     visual: {
       avoid_visuals: dedupe(d.avoid_visuals).slice(0, 6),
       ...(art?.photo_style ? { photography_style: art.photo_style } : {}),
-      heading_font: typography.heading,
-      body_font: typography.body,
+      // A website brand's fonts come from its logo and site (saveBrandFonts), not the vibe.
+      ...(fromWebsite ? {} : { heading_font: typography.heading, body_font: typography.body }),
     },
   }
   return {

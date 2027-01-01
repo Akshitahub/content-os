@@ -2,6 +2,9 @@ import type { BrandRow } from "@/types/database"
 import type { WebsiteDesignInput } from "@/lib/validations/brand"
 import { importBrandLogo, isStoredLogo } from "@/lib/image/logo-store"
 import { isMissingBrandBrainColumn } from "@/lib/brand-brain-profile"
+import { chooseBrandFonts, type BrandFontChoice } from "@/lib/design/fonts"
+import { artDirectionFrom } from "@/lib/ai/brand-brain"
+import { writeBrainFields } from "@/lib/ai/brand-brain-derive"
 
 /**
  * The look a brand's website gives it -- the same in every way a brand is
@@ -27,6 +30,8 @@ export interface SiteDesign {
   logo_found: boolean
   /** "pending" until the logo step has run; then "ready". */
   status: "pending" | "ready"
+  /** Where the saved automatic fonts came from (set once they're chosen). */
+  font_sources?: { heading: BrandFontChoice["heading_source"]; body: BrandFontChoice["body_source"] }
   source_url: string | null
   read_at: string
 }
@@ -115,5 +120,33 @@ export async function applyWebsiteDesign(db: Db, brandId: string, design: Websit
     await saveSiteDesign(db, brandId, siteDesignFrom(found, brand.website_url, "ready", logoFound))
   } catch (err) {
     console.error(`[brand-website-design] ${brandId} failed (non-fatal):`, err instanceof Error ? err.message : err)
+  }
+}
+
+/**
+ * The brand's fonts from the brand itself (lib/design/fonts.ts
+ * chooseBrandFonts): the logo's lettering (read by the art-direction vision
+ * call), then the site's heading font, then the vibe rule; body from the
+ * site if readable, else Inter. Saved as AUTOMATIC values in
+ * brand_brain.visual (field_meta auto: true) -- never over the user's own
+ * choice (set_brand_brain_fields skips fields they own). Run after the art
+ * direction is derived. Never throws.
+ */
+export async function saveBrandFonts(db: Db, brandId: string): Promise<void> {
+  try {
+    const { data: brand } = await db.from("brands").select("id, vibe, brand_brain").eq("id", brandId).single() as { data: Pick<BrandRow, "id" | "vibe" | "brand_brain"> | null }
+    if (!brand) return
+    const site = siteDesignOf(brand)
+    const choice = chooseBrandFonts({
+      logoLettering: artDirectionFrom(brand)?.logo_lettering,
+      siteHeadingFont: site?.heading_font,
+      siteBodyFont: site?.body_font,
+      vibe: brand.vibe,
+    })
+    await writeBrainFields(db, brandId, { visual: { heading_font: choice.heading, body_font: choice.body } }, true)
+    if (site) await saveSiteDesign(db, brandId, { ...site, font_sources: { heading: choice.heading_source, body: choice.body_source } })
+    console.log(`[brand-website-design] ${brandId}: fonts ${choice.heading} (${choice.heading_source}) / ${choice.body} (${choice.body_source})`)
+  } catch (err) {
+    console.error(`[brand-website-design] ${brandId} fonts failed (non-fatal):`, err instanceof Error ? err.message : err)
   }
 }

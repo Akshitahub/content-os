@@ -8,6 +8,7 @@ import { createTextCompletion } from "@/lib/ai/provider-fallback"
 import { artDirectionFrom, artDirectionSchema, type ArtDirection } from "./brand-brain"
 import { buildBrandBrainLines, isMissingBrandBrainColumn, parseBrandBrain } from "@/lib/brand-brain-profile"
 import { CANDID_PHOTO_AVOID, CANDID_PHOTO_STYLE } from "./visual-brief"
+import { isLetteringStyle } from "@/lib/design/fonts"
 
 /**
  * Brand art direction: derived ONCE per brand with one model call from what's
@@ -99,7 +100,7 @@ export async function persistArtDirection(db: Db, brandId: string, artDirection:
   return !updateError
 }
 
-function buildPrompt(brand: Brandish, colors: string[], products: Pick<ProductRow, "name" | "description">[]): string {
+function buildPrompt(brand: Brandish, colors: string[], products: Pick<ProductRow, "name" | "description">[], hasLogo = false): string {
   const profile = buildBrandBrainLines(parseBrandBrain(brand.brand_brain))
   return `You are the art director for an Indian D2C brand. Write the brand's art direction for its social media imagery, from what is known about it.
 
@@ -111,7 +112,7 @@ ${brand.target_audience ? `Audience: ${brand.target_audience}\n` : ""}${brand.vi
 ${colors.length ? "" : "(No colours given.)"}
 
 Respond with JSON only, exactly this shape:
-{"palette":{"deep":"#rrggbb","base":"#rrggbb","accent":"#rrggbb","pop":"#rrggbb"},"mood":"3-5 words","motifs":["3-6 items"],"cultural_context":"one line","photo_style":"one line","avoid":["3-6 items"]}
+{"palette":{"deep":"#rrggbb","base":"#rrggbb","accent":"#rrggbb","pop":"#rrggbb"},"mood":"3-5 words","motifs":["3-6 items"],"cultural_context":"one line","photo_style":"one line","avoid":["3-6 items"]${hasLogo ? ',"logo_lettering":"serif | sans | condensed | rounded | script | none"' : ""}}
 
 RULES
 - palette: deep = the darkest colour (for text and strips); base = the background / light colour; accent = the brand's signature colour; pop = a contrasting highlight.
@@ -123,7 +124,8 @@ ${colors.length
 - cultural_context: one specific line about the Indian setting and audience it lives in (kinds of homes, workplaces, cities, occasions) -- not clichés.
 - photo_style: one line on lighting, saturation and framing, ALWAYS in the fresh, styled brand-photo direction ("${CANDID_PHOTO_STYLE}") adapted to this brand -- never grainy or phone-snap looks, never studio, seamless-backdrop, floating-product or CGI looks.
 - avoid: visual clichés never to use for this brand. Always include ${GENERIC_SCENE_AVOID}, plus anything else that reads as stock photography or an AI-default look for this industry.
-${products.length ? "- The attached photos are the brand's real products: match the palette and world to them." : ""}`
+${products.length ? "- The attached photos are the brand's real products: match the palette and world to them." : ""}
+${hasLogo ? "- logo_lettering: the LAST attached image is the brand's logo. The style of its lettering: serif (high-contrast serif), sans (plain sans-serif), condensed (heavy, tall and narrow), rounded (soft rounded letters), script (handwritten or cursive), or none (the logo has no letters, only a symbol)." : ""}`
 }
 
 /** Validated, with the code-side guarantees applied; null if unusable. */
@@ -157,6 +159,7 @@ function finalize(raw: unknown, colors: string[], sourceHash: string): ArtDirect
     avoid: avoid.slice(0, 10),
     source_hash: sourceHash,
     palette_source: colors.length ? "brand_colors" : "invented",
+    ...(isLetteringStyle(obj.logo_lettering) ? { logo_lettering: obj.logo_lettering } : {}),
     derived_at: new Date().toISOString(),
   }
   const parsed = artDirectionSchema.safeParse(candidate)
@@ -170,9 +173,10 @@ function finalize(raw: unknown, colors: string[], sourceHash: string): ArtDirect
 /** One model call -> art direction (vision when there are photos or a logo). Null on any failure. */
 export async function deriveArtDirection(brand: Brandish, products: ProductLite[] = []): Promise<{ artDirection: ArtDirection | null; model: string }> {
   const colors = brandColors(brand)
-  const prompt = buildPrompt(brand, colors, products.slice(0, 3))
-  // Groq vision takes at most 3 images: 2 product photos + the logo.
+  // Groq vision takes at most 3 images: 2 product photos + the logo (last).
   const images = [...products.map((p) => p.image_urls?.[0]).filter((u): u is string => !!u).slice(0, 2), ...(brand.logo_url ? [brand.logo_url] : [])].slice(0, VISION_MAX_IMAGES)
+  const hasLogo = !!brand.logo_url && images[images.length - 1] === brand.logo_url
+  const prompt = buildPrompt(brand, colors, products.slice(0, 3), hasLogo)
   const sourceHash = artDirectionSourceHash(brand, products)
   try {
     let content: string
@@ -246,7 +250,7 @@ const inFlight = new Set<string>()
  * sent, re-reading the brand then so it sees the latest colours / profile.
  * Call from a route handler (after() needs the request scope). Never throws.
  */
-export function scheduleArtDirection(brandId: string, opts: { before?: (admin: Db) => Promise<void> } = {}): void {
+export function scheduleArtDirection(brandId: string, opts: { before?: (admin: Db) => Promise<void>; then?: (admin: Db) => Promise<void> } = {}): void {
   if (inFlight.has(brandId)) return
   inFlight.add(brandId)
   try {
@@ -259,6 +263,8 @@ export function scheduleArtDirection(brandId: string, opts: { before?: (admin: D
         if (opts.before) await opts.before(admin).catch((err) => console.error("[art-direction] before-step failed (non-fatal):", err instanceof Error ? err.message : err))
         const { data: brand } = await admin.from("brands").select("*").eq("id", brandId).single<BrandRow>()
         if (brand) await ensureArtDirection(admin, brand)
+        // E.g. the brand's fonts, chosen from the logo lettering the derivation just read.
+        if (opts.then) await opts.then(admin).catch((err) => console.error("[art-direction] then-step failed (non-fatal):", err instanceof Error ? err.message : err))
       } catch (err) {
         console.error("[art-direction] background derivation failed (non-fatal):", err instanceof Error ? err.message : err)
       } finally {

@@ -10,7 +10,7 @@ import { scheduleArtDirection } from "@/lib/ai/art-direction"
 import { scheduleBrandPhotoSync } from "@/lib/brand-photos"
 import { scheduleBrandBrainDerivation } from "@/lib/ai/brand-brain-derive"
 import { enforceRateLimits } from "@/lib/security/rate-limit"
-import { applyWebsiteDesign, colorColumnsFrom, siteDesignFrom } from "@/lib/brand-website-design"
+import { applyWebsiteDesign, colorColumnsFrom, saveBrandFonts, siteDesignFrom } from "@/lib/brand-website-design"
 import type { WebsiteDesignInput } from "@/lib/validations/brand"
 
 const importSchema = z.object({
@@ -111,7 +111,7 @@ export async function POST(request: Request) {
 
     // Its art direction (lib/ai/art-direction.ts), derived after the response.
     // The logo is copied first, so the palette is built from the real colours and logo.
-    if (brand?.id) scheduleArtDirection(brand.id, { before: (admin) => applyWebsiteDesign(admin, brand.id, design) })
+    if (brand?.id) scheduleArtDirection(brand.id, { before: (admin) => applyWebsiteDesign(admin, brand.id, design), then: (admin) => saveBrandFonts(admin, brand.id) })
     // Its real photos (the site's images saved below + Instagram), copied and classified after the response.
     if (brand?.id) scheduleBrandPhotoSync(brand.id)
     // Its Brand Brain fills itself from the site's pages / Instagram (lib/ai/brand-brain-derive.ts).

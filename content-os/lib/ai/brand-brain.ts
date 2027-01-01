@@ -324,6 +324,9 @@ export const artDirectionSchema = z.object({
    * whatever changes -- only the explicit "Refresh from brand" replaces it. */
   edited_by_user: z.boolean().optional(),
   edited_at: z.string().optional(),
+  /** The logo's lettering style, read by the vision call when the logo was
+   * sent (lib/design/fonts.ts fontForLettering maps it to a font). */
+  logo_lettering: z.enum(["serif", "sans", "condensed", "rounded", "script", "none"]).optional(),
 })
 
 export type ArtDirection = z.infer<typeof artDirectionSchema>

@@ -77,6 +77,81 @@ export function vibeRuleFont(vibe: string | null | undefined): FontId | null {
   return VIBE_FONT_RULES.find((r) => r.pattern.test(text))?.font ?? null
 }
 
+// ─── Fonts from the brand itself ─────────────────────────────────────────────
+// The website's fonts (lib/web/brand-design-signals.ts) and the logo's
+// lettering (read by the art-direction vision call) mapped to the closest
+// of our five: high-contrast serif -> playfair, neutral sans -> inter,
+// heavy condensed -> anton, rounded -> quicksand, script -> caveat.
+
+export type LetteringStyle = "serif" | "sans" | "condensed" | "rounded" | "script" | "none"
+export const LETTERING_STYLES: LetteringStyle[] = ["serif", "sans", "condensed", "rounded", "script", "none"]
+
+const LETTERING_FONT: Record<Exclude<LetteringStyle, "none">, FontId> = {
+  serif: "playfair",
+  sans: "inter",
+  condensed: "anton",
+  rounded: "quicksand",
+  script: "caveat",
+}
+
+export function isLetteringStyle(v: unknown): v is LetteringStyle {
+  return typeof v === "string" && (LETTERING_STYLES as string[]).includes(v)
+}
+
+/** The font for a logo's lettering style; null for "none" / unknown. */
+export function fontForLettering(style: unknown): FontId | null {
+  return isLetteringStyle(style) && style !== "none" ? LETTERING_FONT[style] : null
+}
+
+// Checked in order: the first family-name pattern that matches wins.
+const SITE_FONT_RULES: { pattern: RegExp; style: Exclude<LetteringStyle, "none"> }[] = [
+  { pattern: /script|hand ?writ|brush|signature|caveat|dancing|pacifico|great vibes|satisfy|sacramento|allura|parisienne|kaushan|amatic|homemade apple|tangerine|alex brush|yellowtail|cookie|marck|shadows into light|indie flower|pinyon|italianno|herr von|mr dafoe|la belle aurore|nothing you could do|reenie|rock salt|permanent marker|courgette|damion|great ?vibes|lobster/i, style: "script" },
+  { pattern: /condensed|compressed|narrow|extra ?bold cond|anton|bebas|oswald|league gothic|fjalla|teko|big shoulders|six caps|antonio|archivo black|alfa slab|passion one|francois one|pathway gothic|saira (extra )?condensed|roboto condensed|barlow (semi )?condensed|squada|staatliches|bungee/i, style: "condensed" },
+  { pattern: /rounded|round\b|quicksand|nunito|varela round|comfortaa|fredoka|baloo|m plus rounded|dosis|sniglet|chewy|grandstander|mali\b|itim|balsamiq/i, style: "rounded" },
+  { pattern: /playfair|didot|bodoni|cormorant|dm serif|baskerville|prata|abril|gilda|cinzel|marcellus|italiana|garamond|times|georgia|merriweather|crimson|lora|fraunces|recoleta|canela|ogg|tiempos|freight|caslon|libre caslon|noto serif|pt serif|source serif|spectral|vollkorn|cardo|rozha|yeseva|bellefair|tenor serif|gloock|instrument serif|young serif|ibarra|old standard|serif(?![- ]?sans)/i, style: "serif" },
+  { pattern: /sans|grotesk|grotesque|inter\b|helvetica|arial|roboto|open sans|lato|montserrat|poppins|assistant|work sans|karla|figtree|manrope|jost|futura|proxima|avenir|gill|raleway|mulish|rubik|outfit|urbanist|lexend|plus jakarta|sora|ubuntu|hind|mukta|archivo|barlow|heebo|questrial|josefin|libre franklin|public sans|red hat|ibm plex sans|epilogue|space grotesk|syne|albert|kumbh|cabin|overpass|pt sans|noto sans|segoe|system|apercu|circular|graphik|gotham|brandon|neue|haas/i, style: "sans" },
+]
+
+/** The lettering style a website font-family name most likely is; null when unknown. */
+export function siteFontStyle(family: string | null | undefined): Exclude<LetteringStyle, "none"> | null {
+  const name = (family ?? "").replace(/["']/g, "").trim()
+  if (!name) return null
+  return SITE_FONT_RULES.find((r) => r.pattern.test(name))?.style ?? null
+}
+
+/** The closest of our five fonts to a website font-family name; null when unknown. */
+export function mapSiteFont(family: string | null | undefined): FontId | null {
+  const style = siteFontStyle(family)
+  return style ? LETTERING_FONT[style] : null
+}
+
+// Faces that read fine as running text.
+const READABLE_BODY = new Set<FontId>(["inter", "quicksand"])
+
+export interface BrandFontChoice {
+  heading: FontId
+  body: FontId
+  heading_source: "logo" | "site" | "vibe" | "default"
+  body_source: "site" | "default"
+}
+
+/**
+ * A brand's own fonts, from the brand rather than mood words. Heading: the
+ * logo's lettering, then the site's heading font, then the vibe rule, then
+ * DEFAULT_FONT_ID. Body: the site's body font when it maps to a readable
+ * face, else Inter. (The user's own choice outranks all of this -- the
+ * caller never overwrites it.)
+ */
+export function chooseBrandFonts(input: { logoLettering?: unknown; siteHeadingFont?: string | null; siteBodyFont?: string | null; vibe?: string | null }): BrandFontChoice {
+  const fromLogo = fontForLettering(input.logoLettering)
+  const fromSite = mapSiteFont(input.siteHeadingFont)
+  const fromVibe = vibeRuleFont(input.vibe)
+  const [heading, heading_source]: [FontId, BrandFontChoice["heading_source"]] = fromLogo ? [fromLogo, "logo"] : fromSite ? [fromSite, "site"] : fromVibe ? [fromVibe, "vibe"] : [DEFAULT_FONT_ID, "default"]
+  const siteBody = mapSiteFont(input.siteBodyFont)
+  const readable = siteBody && READABLE_BODY.has(siteBody) ? siteBody : null
+  return { heading, body: readable ?? "inter", heading_source, body_source: readable ? "site" : "default" }
+}
+
 /** The family name inside each @fontsource file -- lets a renderer load a
  * heading AND a body font and address each one by name. */
 export const FONT_FAMILY_NAME: Record<FontId, string> = {
