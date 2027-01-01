@@ -10,7 +10,7 @@ import { NEUTRAL_PALETTE, paletteRoles, type BrandPalette } from "@/lib/design/c
 import { sanitizeTextForCompositing } from "@/lib/image/sanitize-text-for-compositing"
 import type { StoryFrame, StoryFrameFields } from "@/lib/ai/story-frames"
 import { frameDisplayFont } from "@/lib/design/carousel-frames"
-import { plainBackgroundColor, resolveSubjectBoxes, type SubjectBox } from "@/lib/image/subject-boxes"
+import { plainBackgroundColor, resolveSubjectBoxes, type SubjectBox, type SubjectLabel } from "@/lib/image/subject-boxes"
 import { LOGO_SIZE_SCALE, type LogoSizeOption } from "@/lib/design/logo-settings"
 import type { PostStyle } from "@/lib/design/post-design-fields"
 
@@ -120,16 +120,25 @@ export function typeBandColor(p: BrandPalette): { fill: string; ink: string } {
 
 // ─── Small utilities ────────────────────────────────────────────────────────
 
+type Rnd = (() => number) & { state: () => number }
+
 /** mulberry32 -- a tiny deterministic PRNG, one stream per frame seed. */
-function prng(seed: number): () => number {
-  let a = (seed >>> 0) || 1
-  return () => {
+function prng(seed: number): Rnd {
+  return prngAt((seed >>> 0) || 1)
+}
+
+/** The stream from a saved state: the same numbers again from that point. */
+function prngAt(state: number): Rnd {
+  let a = state >>> 0
+  const next = (() => {
     a = (a + 0x6d2b79f5) >>> 0
     let t = a
     t = Math.imul(t ^ (t >>> 15), t | 1)
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
+  }) as Rnd
+  next.state = () => a
+  return next
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
@@ -173,8 +182,8 @@ function wrap(font: fontkit.Font, text: string, size: number, maxW: number): str
 
 // ─── Background: the photo placed around its subject, plus grain ───────────
 
-/** A rectangle on the canvas, in pixels. */
-export interface Rect { x0: number; y0: number; x1: number; y1: number }
+/** A rectangle on the canvas, in pixels; a subject box keeps what it is. */
+export interface Rect { x0: number; y0: number; x1: number; y1: number; label?: SubjectLabel }
 /**
  * How the frame is laid out around the photo's subject:
  * full = no subject found, the whole canvas (as always);
@@ -193,6 +202,12 @@ interface Composed {
   /** Where every piece of text goes. */
   region: Rect
   layout: FrameLayout
+  /**
+   * A shade behind light text, put there once the text is placed (textShade):
+   * edge = the set-straight styles' soft edge shade, scrim = stronger, for
+   * text set over a busy photo. Never on the face or the product.
+   */
+  shade?: "edge" | "scrim"
 }
 
 /** Clear space kept between text and the subject. */
@@ -249,9 +264,10 @@ async function placePhoto(src: Buffer, srcW: number, srcH: number, allBoxes: Sub
       y0: Math.max(area.y0, area.y0 + b.y * sh - top - m),
       x1: Math.min(area.x1, area.x0 + (b.x + b.w) * sw - left + m),
       y1: Math.min(area.y1, area.y0 + (b.y + b.h) * sh - top + m),
+      label: b.label,
     }))
     .filter((r) => r.x1 > r.x0 && r.y1 > r.y0)
-    .map((r) => ({ x0: Math.round(r.x0), y0: Math.round(r.y0), x1: Math.round(r.x1), y1: Math.round(r.y1) }))
+    .map((r) => ({ x0: Math.round(r.x0), y0: Math.round(r.y0), x1: Math.round(r.x1), y1: Math.round(r.y1), label: r.label }))
   return { img, subjects }
 }
 
@@ -269,26 +285,103 @@ async function fitWhole(src: Buffer, srcW: number, srcH: number, boxes: SubjectB
     y0: Math.round(Math.max(area.y0, area.y0 + oy + b.y * fh - m)),
     x1: Math.round(Math.min(area.x1, area.x0 + ox + (b.x + b.w) * fw + m)),
     y1: Math.round(Math.min(area.y1, area.y0 + oy + (b.y + b.h) * fh + m)),
+    label: b.label,
   })).filter((r) => r.x1 > r.x0 && r.y1 > r.y0)
   return { img, subjects, fitted: true }
 }
 
 /**
- * A soft gradient in the brand's deep colour over the calmer half of a
- * full-bleed frame, so words set over the photo there stay readable
- * (the feed-post frames' calmZone / inkFor approach, plus the scrim).
- * The half is measured exactly where the frame functions look.
+ * The subjects text and shade must never cover: the face and the product
+ * (and anything unlabelled). Without a product box, the outfit itself -- the
+ * torso and hips -- stands in for it. The rest of a person (legs, feet) and
+ * the floor or wall around them may carry text when there's no other room.
  */
-async function withCalmScrim(base: Buffer, p: BrandPalette, cv: FrameCanvas): Promise<Buffer> {
-  const top = await regionLuminance(base, { x: 0.05, y: cv.safeTop / cv.h, w: 0.9, h: 0.36 }).catch(() => null)
-  const bottom = await regionLuminance(base, { x: 0.05, y: 0.5, w: 0.9, h: 0.36 }).catch(() => null)
-  const zoneTop = !!top && (!bottom || top.std <= bottom.std)
-  const id = "scrim"
-  const grad = zoneTop
-    ? `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.deep}" stop-opacity="0.78"/><stop offset="0.5" stop-color="${p.deep}" stop-opacity="0.32"/><stop offset="0.62" stop-color="${p.deep}" stop-opacity="0"/></linearGradient>`
-    : `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0.38" stop-color="${p.deep}" stop-opacity="0"/><stop offset="0.5" stop-color="${p.deep}" stop-opacity="0.32"/><stop offset="1" stop-color="${p.deep}" stop-opacity="0.78"/></linearGradient>`
-  const svg = `<svg width="${cv.w}" height="${cv.h}" xmlns="http://www.w3.org/2000/svg"><defs>${grad}</defs><rect width="${cv.w}" height="${cv.h}" fill="url(#${id})"/></svg>`
-  return sharp(base).composite([{ input: Buffer.from(new Resvg(svg).render().asPng()) }]).png().toBuffer()
+export function protectedSubjects(subjects: Rect[]): Rect[] {
+  const hasProduct = subjects.some((r) => r.label === "product")
+  return subjects.filter((r) => r.label !== "person" && (hasProduct ? r.label !== "torso" && r.label !== "hips" : true))
+}
+
+/** Mean colour of `base` inside `r` (canvas pixels), 0-255 per channel. */
+async function meanColor(base: Buffer, r: Rect, cv: FrameCanvas): Promise<[number, number, number] | null> {
+  const left = Math.max(0, Math.min(cv.w - 1, Math.round(r.x0))), top = Math.max(0, Math.min(cv.h - 1, Math.round(r.y0)))
+  const width = Math.max(1, Math.min(cv.w - left, Math.round(rw(r)))), height = Math.max(1, Math.min(cv.h - top, Math.round(rh(r))))
+  try {
+    const { channels } = await sharp(base).extract({ left, top, width, height }).removeAlpha().stats()
+    return [channels[0]!.mean, channels[1]!.mean, channels[2]!.mean]
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The dark neutral a shade is drawn in: the photo's own colour under the
+ * text, mostly desaturated and taken down to near-black -- a warm photo gets
+ * a warm dark, never the brand's deep colour tinting it.
+ */
+export function darkNeutralFrom(rgb: [number, number, number]): string {
+  const gray = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+  const hex = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")
+  return `#${rgb.map((c) => hex((gray + (c - gray) * 0.4) * 0.2)).join("")}`
+}
+
+/** Where the drawn text is (its pixels' bounds), and whether it's light text. */
+async function textBounds(layer: Buffer): Promise<{ r: Rect; light: boolean } | null> {
+  const { data, info } = await sharp(layer).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  let x0 = info.width, y0 = info.height, x1 = -1, y1 = -1, lum = 0, n = 0
+  for (let y = 0; y < info.height; y += 2) {
+    for (let x = 0; x < info.width; x += 2) {
+      const i = (y * info.width + x) * 4
+      const a = data[i + 3]!
+      if (a <= 40) continue
+      if (x < x0) x0 = x
+      if (x > x1) x1 = x
+      if (y < y0) y0 = y
+      if (y > y1) y1 = y
+      // The glyphs themselves, not their soft shadow / glow.
+      if (a > 200) { lum += (0.2126 * data[i]! + 0.7152 * data[i + 1]! + 0.0722 * data[i + 2]!) / 255; n++ }
+    }
+  }
+  if (x1 < x0 || n === 0) return null
+  return { r: { x0, y0, x1: x1 + 2, y1: y1 + 2 }, light: lum / n > 0.55 }
+}
+
+/**
+ * A shade behind light text, only where the text is: edge = a soft band from
+ * the nearest edge of the frame through the text (the set-straight styles);
+ * scrim = stronger and local to the text block. Drawn in a dark neutral from
+ * the photo under the text, and masked (feathered) off every protected subject
+ * -- the product and the face stay exactly as photographed. Dark text on a
+ * bright photo needs no shade and gets none.
+ */
+async function textShade(base: Buffer, textLayer: Buffer, protect: Rect[], cv: FrameCanvas, kind: "edge" | "scrim"): Promise<Buffer> {
+  const text = await textBounds(textLayer)
+  if (!text || !text.light) return base
+  const t = text.r
+  const pad = Math.max(48, Math.round(rh(t) * 0.5))
+  const nearTop = t.y0 < cv.h * (kind === "edge" ? 0.3 : 0.2)
+  const nearBottom = cv.h - t.y1 < cv.h * (kind === "edge" ? 0.3 : 0.2)
+  const r: Rect = {
+    x0: kind === "edge" ? -pad : t.x0 - pad,
+    x1: kind === "edge" ? cv.w + pad : t.x1 + pad,
+    y0: nearTop ? -pad : t.y0 - pad,
+    y1: nearBottom ? cv.h + pad : t.y1 + pad,
+  }
+  const rgb = await meanColor(base, { x0: Math.max(0, t.x0 - pad), y0: Math.max(0, t.y0 - pad), x1: Math.min(cv.w, t.x1 + pad), y1: Math.min(cv.h, t.y1 + pad) }, cv)
+  const color = darkNeutralFrom(rgb ?? [60, 60, 60])
+  const opacity = kind === "edge" ? 0.5 : 0.66
+  // Drawn at a quarter size and scaled up: it's all soft edges, and a full-size
+  // blur this wide is slow.
+  const k = 0.25
+  const q = (v: number) => r1(v * k)
+  const sw = Math.max(1, Math.round(cv.w * k)), sh = Math.max(1, Math.round(cv.h * k))
+  const holes = protect.map((p) => `<rect x="${q(p.x0)}" y="${q(p.y0)}" width="${q(rw(p))}" height="${q(rh(p))}" fill="#000"/>`).join("")
+  const svg = `<svg width="${sw}" height="${sh}" xmlns="http://www.w3.org/2000/svg"><defs>`
+    + `<filter id="f" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${q(pad * 0.6)}"/></filter>`
+    + `<filter id="h" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${q(34)}"/></filter>`
+    + `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${sw}" height="${sh}"><rect width="${sw}" height="${sh}" fill="#fff"/><g filter="url(#h)">${holes}</g></mask>`
+    + `</defs><g mask="url(#m)"><rect x="${q(r.x0)}" y="${q(r.y0)}" width="${q(rw(r))}" height="${q(rh(r))}" rx="${q(pad)}" fill="${color}" fill-opacity="${opacity}" filter="url(#f)"/></g></svg>`
+  const layer = await sharp(Buffer.from(new Resvg(svg).render().asPng())).resize(cv.w, cv.h).png().toBuffer()
+  return sharp(base).composite([{ input: layer }]).png().toBuffer()
 }
 
 /** The part of a region text may use: inside the safe area. */
@@ -423,16 +516,6 @@ async function catalogCanvas(cut: { png: Buffer; w: number; h: number }, p: Bran
 }
 
 /**
- * The set-straight styles on a full photo: a soft shade of the brand's deep
- * colour at the top and bottom edges (where the words and logo sit), so
- * text reads without heavy shadows -- the photo's middle untouched.
- */
-async function withEdgeShade(base: Buffer, p: BrandPalette, cv: FrameCanvas): Promise<Buffer> {
-  const svg = `<svg width="${cv.w}" height="${cv.h}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.deep}" stop-opacity="0.42"/><stop offset="0.3" stop-color="${p.deep}" stop-opacity="0"/><stop offset="0.6" stop-color="${p.deep}" stop-opacity="0"/><stop offset="1" stop-color="${p.deep}" stop-opacity="0.55"/></linearGradient></defs><rect width="${cv.w}" height="${cv.h}" fill="url(#e)"/></svg>`
-  return sharp(base).composite([{ input: Buffer.from(new Resvg(svg).render().asPng()) }]).png().toBuffer()
-}
-
-/**
  * The cutout layout: the brand colour, the cut-out subject standing on one
  * side (the seed picks which) with a soft floor shadow, the other side free
  * for the text -- the annotated_product look for catalogue photography.
@@ -476,7 +559,7 @@ async function withGrain(base: Buffer, amount: number, rnd: () => number, cv: Fr
  * the text on a brand-colour panel beside it (split), a wide one the text
  * on a band above or below it (band).
  */
-async function compose(slide: StoryFrameSlide, p: BrandPalette, rnd: () => number, cv: FrameCanvas, measure?: HeadlineMeasure): Promise<Composed> {
+async function compose(slide: StoryFrameSlide, p: BrandPalette, rnd: Rnd, cv: FrameCanvas, measure?: HeadlineMeasure): Promise<Composed> {
   // The set-straight post styles are clean photos: no grain.
   const straight = !!slide.post_style && slide.post_style !== "playful"
   const grainScale = straight ? 0 : 1
@@ -518,18 +601,23 @@ async function compose(slide: StoryFrameSlide, p: BrandPalette, rnd: () => numbe
   // A slide planned as a split is one (the carousel's layout rhythm).
   const free = slide.layout_hint === "split" ? null : freeRegion(placed.subjects, cv, measure)
   if (free) {
-    const base = await grained(straight ? await withEdgeShade(placed.img, p, cv) : placed.img, 22, rnd, cv)
-    return { base, photo: true, subjects: placed.subjects, region: free, layout: placed.subjects.length ? "free" : "full" }
+    const base = await grained(placed.img, 22, rnd, cv)
+    // The set-straight styles: a soft shade at the edge the text actually uses.
+    return { base, photo: true, subjects: placed.subjects, region: free, layout: placed.subjects.length ? "free" : "full", ...(straight ? { shade: "edge" as const } : {}) }
   }
 
-  // No room beside the subject, and not a planned split: the photo stays
-  // full-bleed with every subject whole, and the words go in its calmer
-  // half over a soft scrim in the brand's deep colour -- never an unplanned
-  // panel or band, never a squeezed (cut) subject.
+  // No room beside the whole subject, and not a planned split: the photo
+  // stays full-bleed with the face and product whole. The words go where
+  // they cover neither -- over the legs, the floor or the wall -- when that
+  // part holds them readably, else in the photo's calmer half. Either way a
+  // shade local to the text, never on the face or the product.
   if (slide.layout_hint !== "split") {
     const whole = await placePhoto(src, W, H, boxes, full, cv, { whole: true })
-    const base = await grained(await withCalmScrim(whole.img, p, cv), 22, rnd, cv)
-    return { base, photo: true, subjects: whole.subjects, region: full, layout: "full" }
+    const base = await grained(whole.img, 22, rnd, cv)
+    const keep = protectedSubjects(whole.subjects)
+    const around = keep.length < whole.subjects.length ? freeRegion(keep, cv, measure) : null
+    if (around) return { base, photo: true, subjects: keep, region: around, layout: "free", shade: "scrim" }
+    return { base, photo: true, subjects: whole.subjects, region: full, layout: "full", shade: "scrim" }
   }
 
   // A planned split (a contrast slide): the photo on one side, the type on
@@ -587,7 +675,7 @@ async function detailCrop(url: string, bw: number, bh: number): Promise<Buffer |
  * - else a full-width band in the brand colour carrying the slide's line
  *   (and a listicle item's numeral) -- never an empty or neutral box.
  */
-async function composeType(slide: StoryFrameSlide, p: BrandPalette, rnd: () => number, cv: FrameCanvas): Promise<Composed & { bodyDrawn?: boolean }> {
+async function composeType(slide: StoryFrameSlide, p: BrandPalette, rnd: Rnd, cv: FrameCanvas): Promise<Composed & { bodyDrawn?: boolean }> {
   const block: Rect = { x0: cv.side, y0: Math.round(cv.h * 0.56), x1: cv.w - cv.side, y1: cv.h - Math.round(cv.safeBottom * 0.8) }
   const bw = rw(block), bh = rh(block), radius = 28
   const m = Math.round(SUBJECT_MARGIN * cv.w)
@@ -952,6 +1040,9 @@ interface Ctx {
   rnd: () => number
   stats: Record<Zone, RegionStats | null>
   bands: (RegionStats | null)[]
+  /** The zones calmZone picked, in order -- and, on the shaded pass, the ones to pick again. */
+  zoneLog: Zone[]
+  zoneReplay?: Zone[]
 }
 
 
@@ -1128,6 +1219,14 @@ function scriptBeside(ctx: Ctx, block: Block, text: string, offset: number, y: n
 
 /** The calmer of the two zones for the main text (lower luminance spread). */
 function calmZone(ctx: Ctx, prefer?: Zone): Zone {
+  const zone = pickCalmZone(ctx, prefer)
+  // The shaded pass keeps the text where the first pass put it (the shade is there).
+  const replayed = ctx.zoneReplay?.[ctx.zoneLog.length] ?? zone
+  ctx.zoneLog.push(replayed)
+  return replayed
+}
+
+function pickCalmZone(ctx: Ctx, prefer?: Zone): Zone {
   const { top, bottom } = ctx.stats
   if (!top || !bottom) return prefer ?? (ctx.rnd() < 0.5 ? "top" : "bottom")
   if (Math.abs(top.std - bottom.std) < 0.03 && prefer) return prefer
@@ -1538,7 +1637,7 @@ export async function renderFrameLayers(slide: StoryFrameSlide, canvas: FrameCan
   const composed: Composed = slide.frame === "slide_type"
     ? await composeType(slide, p, rnd, cv)
     : await compose(slide, p, rnd, cv, (w, h) => fitHeadline(display, displayId, clean(slide.big_words) || clean(slide.text) || clean(slide.quote), w, h).size)
-  const { base, photo, region, layout } = composed
+  const { photo, region, layout } = composed
   // The type-led band already carries the slide's line.
   const drawSlide = "bodyDrawn" in composed && composed.bodyDrawn ? { ...slide, body: null } : slide
   // The frame draws on its region as if it were the canvas: full = the
@@ -1556,39 +1655,58 @@ export async function renderFrameLayers(slide: StoryFrameSlide, canvas: FrameCan
     align: region.x0 <= 1 && region.x1 < cv.w - 1 ? "start" : region.x0 > 1 && region.x1 >= cv.w - 1 ? "end" : "middle",
   }
   const frac = { x: region.x0 / cv.w, y: region.y0 / cv.h, w: rw(region) / cv.w, h: rh(region) / cv.h }
-  // Where text sits and how it's inked depends on the photo under it.
-  const stats = photo
-    ? layout === "full"
-      ? {
-          top: await regionLuminance(base, { x: 0.05, y: cv.safeTop / cv.h, w: 0.9, h: 0.36 }).catch(() => null),
-          bottom: await regionLuminance(base, { x: 0.05, y: 0.5, w: 0.9, h: 0.36 }).catch(() => null),
-        }
-      : await (async () => { const all = await regionLuminance(base, { x: frac.x + frac.w * 0.04, y: frac.y + frac.h * 0.04, w: frac.w * 0.92, h: frac.h * 0.92 }).catch(() => null); return { top: all, bottom: all } })()
-    : { top: null, bottom: null }
-  const bands = photo ? await bandStats(base, frac) : Array<RegionStats | null>(BANDS).fill(null)
   // The mark: every post; a carousel / story's opening hook and its cta
   // (brand_mark, stamped per sequence; a slide from before the flag: any
   // hook / cta) -- unless the brand turned the logo off.
   const isPost = slide.frame.startsWith("post_")
   const wantsMark = slide.show_logo !== false && (isPost || (slide.brand_mark ?? (slide.frame === "hook" || slide.frame === "cta"))) && !!(slide.logo_url || slide.brand_name)
-  const ctx: Ctx = { cv: sub, f: { displayId, display, script, box, style: postStyle }, p, rnd, stats, bands }
-  const drawnFull = (DRAW[slide.frame] ?? hookFrame)(ctx, drawSlide)
-  // Set straight: softer shadows / glows (the edge shade does the rest).
-  const drawnRaw = postStyle && postStyle !== "playful" ? drawnFull.replace(/url\(#sh\)/g, "url(#shs)").replace(/url\(#glow\)/g, "url(#glows)") : drawnFull
-  const noUnderline = slide.no_underline ? drawnRaw.replace(/<rect data-underline="1"[^>]*\/>/g, "") : drawnRaw
-  // The user's drag (feed posts): the words move together; the mark and
-  // labels below are placed after, around wherever the words now sit.
-  const off = slide.text_offset
-  const shift = off && (off.x || off.y) && layout === "full"
-    ? await clampTextShift(noUnderline, cv, fontFiles, displayId, off.x * cv.w, off.y * cv.h)
-    : null
-  const raw = shift ? `<g transform="translate(${r1(shift.dx)} ${r1(shift.dy)})">${noUnderline}</g>` : noUnderline
-  // The tests measure the glyphs themselves, without their soft shadow / glow.
-  const drawn = opts.plain ? raw.replace(/ filter="url\(#[a-z]+\)"/g, "") : raw
-  // Anything drawn past the region's edge is clipped -- text never reaches the subject.
-  const body = layout === "full" ? drawn : `<clipPath id="region"><rect x="0" y="0" width="${rw(region)}" height="${rh(region)}"/></clipPath><g transform="translate(${region.x0} ${region.y0})" clip-path="url(#region)">${drawn}</g>`
-  const svg = `<svg width="${cv.w}" height="${cv.h}" xmlns="http://www.w3.org/2000/svg">${FILTERS}${body}</svg>`
-  const textLayer = Buffer.from(new Resvg(svg, { font: { fontFiles, loadSystemFonts: false, defaultFontFamily: FONT_FAMILY_NAME[displayId] } }).render().asPng())
+
+  /** One drawing of the text over `bg`: where it sits and how it's inked depends on the photo under it. */
+  const drawText = async (bg: Buffer, r: Rnd, zoneReplay?: Zone[]): Promise<{ layer: Buffer; zoneLog: Zone[] }> => {
+    const stats = photo
+      ? layout === "full"
+        ? {
+            top: await regionLuminance(bg, { x: 0.05, y: cv.safeTop / cv.h, w: 0.9, h: 0.36 }).catch(() => null),
+            bottom: await regionLuminance(bg, { x: 0.05, y: 0.5, w: 0.9, h: 0.36 }).catch(() => null),
+          }
+        : await (async () => { const all = await regionLuminance(bg, { x: frac.x + frac.w * 0.04, y: frac.y + frac.h * 0.04, w: frac.w * 0.92, h: frac.h * 0.92 }).catch(() => null); return { top: all, bottom: all } })()
+      : { top: null, bottom: null }
+    const bands = photo ? await bandStats(bg, frac) : Array<RegionStats | null>(BANDS).fill(null)
+    const ctx: Ctx = { cv: sub, f: { displayId, display, script, box, style: postStyle }, p, rnd: r, stats, bands, zoneLog: [], zoneReplay }
+    const drawnFull = (DRAW[slide.frame] ?? hookFrame)(ctx, drawSlide)
+    // Set straight: softer shadows / glows (the edge shade does the rest).
+    const drawnRaw = postStyle && postStyle !== "playful" ? drawnFull.replace(/url\(#sh\)/g, "url(#shs)").replace(/url\(#glow\)/g, "url(#glows)") : drawnFull
+    const noUnderline = slide.no_underline ? drawnRaw.replace(/<rect data-underline="1"[^>]*\/>/g, "") : drawnRaw
+    // The user's drag (feed posts): the words move together; the mark and
+    // labels below are placed after, around wherever the words now sit.
+    const off = slide.text_offset
+    const shift = off && (off.x || off.y) && layout === "full"
+      ? await clampTextShift(noUnderline, cv, fontFiles, displayId, off.x * cv.w, off.y * cv.h)
+      : null
+    const raw = shift ? `<g transform="translate(${r1(shift.dx)} ${r1(shift.dy)})">${noUnderline}</g>` : noUnderline
+    // The tests measure the glyphs themselves, without their soft shadow / glow.
+    const drawn = opts.plain ? raw.replace(/ filter="url\(#[a-z]+\)"/g, "") : raw
+    // Anything drawn past the region's edge is clipped -- text never reaches the subject.
+    const body = layout === "full" ? drawn : `<clipPath id="region"><rect x="0" y="0" width="${rw(region)}" height="${rh(region)}"/></clipPath><g transform="translate(${region.x0} ${region.y0})" clip-path="url(#region)">${drawn}</g>`
+    const svg = `<svg width="${cv.w}" height="${cv.h}" xmlns="http://www.w3.org/2000/svg">${FILTERS}${body}</svg>`
+    return { layer: Buffer.from(new Resvg(svg, { font: { fontFiles, loadSystemFonts: false, defaultFontFamily: FONT_FAMILY_NAME[displayId] } }).render().asPng()), zoneLog: ctx.zoneLog }
+  }
+
+  // Draw once on the photo as placed; then, where the text landed, the shade
+  // (only that edge / block, never the face or product), and the text drawn
+  // again over the shaded photo -- the same stream and zones, so it sits in
+  // exactly the same place, inked for what's now under it.
+  const drawState = rnd.state()
+  const first = await drawText(composed.base, rnd)
+  let base = composed.base
+  let textLayer = first.layer
+  if (composed.shade) {
+    const shaded = await textShade(composed.base, first.layer, protectedSubjects(composed.subjects), cv, composed.shade)
+    if (shaded !== composed.base) {
+      base = shaded
+      textLayer = (await drawText(shaded, prngAt(drawState), first.zoneLog)).layer
+    }
+  }
   let overlay = wantsMark ? await placeMark(slide, textLayer, base, composed.subjects, cv, displayId, display, fontFiles) : textLayer
   // A carousel's slide counter and the cover's swipe cue, in free corners.
   // The cover's swipe cue first -- it's what gets the carousel swiped; the
