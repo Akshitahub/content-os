@@ -116,7 +116,7 @@ Respond with JSON only, exactly this shape:
 RULES
 - palette: deep = the darkest colour (for text and strips); base = the background / light colour; accent = the brand's signature colour; pop = a contrasting highlight.
 ${colors.length
-    ? `- Build the palette FROM the brand colours: accent keeps the hue of ${colors[0]}; derive deep (a dark shade tinted toward it), base (a light tint or neutral that suits it) and pop (a contrasting highlight)${colors[1] ? `, using ${colors[1]} if it works` : ""}.`
+    ? `- Build the palette FROM the brand colours: accent is exactly ${colors[0]}; ${colors[1] ? `pop is exactly ${colors[1]}; ` : ""}derive deep (a dark shade tinted toward them) and base (a light tint or neutral that suits them)${colors[1] ? "" : " and pop (a contrasting highlight)"}. Never change the brand's own colours.`
     : "- The brand has no colours: invent a palette that fits this industry and mood. Make it distinctive -- not a generic preset (no stock violet or sunset gradients) and not beige-everything."}
 - mood: 3-5 words.
 - motifs: 3-6 CONCRETE, photographable props, materials or textures from this brand's actual world (e.g. marigolds, saffron threads, brass, block-print fabric) -- never abstract ideas.
@@ -144,9 +144,10 @@ function finalize(raw: unknown, colors: string[], sourceHash: string): ArtDirect
     palette: {
       deep: hex(palette.deep),
       base: hex(palette.base),
-      // The brand's own colour stays the accent, exactly.
+      // The brand's real colours are kept exactly: the first as the accent,
+      // the second as the pop. Only deep and base are derived.
       accent: colors[0] ?? hex(palette.accent),
-      pop: hex(palette.pop),
+      pop: colors[1] ?? hex(palette.pop),
     },
     mood: typeof obj.mood === "string" ? obj.mood.trim().split(/\s+/).slice(0, 5).join(" ") : undefined,
     motifs: list(obj.motifs, 6),
@@ -245,7 +246,7 @@ const inFlight = new Set<string>()
  * sent, re-reading the brand then so it sees the latest colours / profile.
  * Call from a route handler (after() needs the request scope). Never throws.
  */
-export function scheduleArtDirection(brandId: string): void {
+export function scheduleArtDirection(brandId: string, opts: { before?: (admin: Db) => Promise<void> } = {}): void {
   if (inFlight.has(brandId)) return
   inFlight.add(brandId)
   try {
@@ -254,6 +255,8 @@ export function scheduleArtDirection(brandId: string): void {
         // The admin client: the request's cookies are gone by now.
         const { createAdminClient } = await import("@/lib/supabase/server")
         const admin = await createAdminClient()
+        // E.g. the website's colours and logo saved first, so the palette is built from them.
+        if (opts.before) await opts.before(admin).catch((err) => console.error("[art-direction] before-step failed (non-fatal):", err instanceof Error ? err.message : err))
         const { data: brand } = await admin.from("brands").select("*").eq("id", brandId).single<BrandRow>()
         if (brand) await ensureArtDirection(admin, brand)
       } catch (err) {

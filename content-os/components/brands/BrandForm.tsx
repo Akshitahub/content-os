@@ -5,7 +5,7 @@ import { useForm, type SubmitHandler } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { X, Plus, Loader2 } from "lucide-react"
 import { createBrandSchema } from "@/lib/validations/brand"
-import type { CreateBrandInput } from "@/lib/validations/brand"
+import type { CreateBrandInput, WebsiteDesignInput } from "@/lib/validations/brand"
 import { ImportFromUrl } from "@/components/shared/ImportFromUrl"
 import { useExtractBrandFromUrl } from "@/hooks/useExtraction"
 import type { ExtractedBrandData } from "@/lib/ai/url-extractor"
@@ -114,11 +114,17 @@ export function BrandForm({ defaultValues, onSubmit, submitLabel = "Save brand",
   })
 
   const brandValues = watch("brand_values") ?? []
+  // The look read from the imported website (colours, fonts, logo), sent
+  // with the brand so it's saved like an imported one -- only while the
+  // website field still holds that same site.
+  const [websiteDesign, setWebsiteDesign] = useState<{ url: string; design: WebsiteDesignInput } | null>(null)
 
   const onValidSubmit: SubmitHandler<CreateBrandInput> = async (data) => {
+    const sameSite = !!websiteDesign && (data.website_url ?? "").trim() === websiteDesign.url
     await onSubmit({
       ...data,
       brand_values: data.brand_values ?? [],
+      ...(sameSite ? { website_design: websiteDesign!.design } : {}),
     })
   }
 
@@ -139,6 +145,16 @@ export function BrandForm({ defaultValues, onSubmit, submitLabel = "Save brand",
           if (data.brand_values?.length) setValue("brand_values", data.brand_values)
           if (data.instagram_handle) setValue("instagram_handle", data.instagram_handle)
           setValue("website_url", url)
+          setWebsiteDesign({
+            url,
+            design: {
+              primary_color: data.primary_color || null,
+              color_palette: data.color_palette ?? [],
+              heading_font: data.heading_font || null,
+              body_font: data.body_font || null,
+              logo_candidates: data.logo_candidates ?? [],
+            },
+          })
         }}
       />
 

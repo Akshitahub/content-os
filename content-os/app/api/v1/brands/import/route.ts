@@ -10,6 +10,8 @@ import { scheduleArtDirection } from "@/lib/ai/art-direction"
 import { scheduleBrandPhotoSync } from "@/lib/brand-photos"
 import { scheduleBrandBrainDerivation } from "@/lib/ai/brand-brain-derive"
 import { enforceRateLimits } from "@/lib/security/rate-limit"
+import { applyWebsiteDesign, colorColumnsFrom, siteDesignFrom } from "@/lib/brand-website-design"
+import type { WebsiteDesignInput } from "@/lib/validations/brand"
 
 const importSchema = z.object({
   url: z.string().url("Enter a valid URL (include https://)"),
@@ -64,6 +66,16 @@ export async function POST(request: Request) {
       voice: { phrases_to_use: extracted.phrases_to_use },
       visual: { photography_style: extracted.photography_style },
     })
+    // The site's real look (lib/web/brand-design-signals.ts): colours saved
+    // with the row, the logo copied into our storage before the art direction
+    // is derived (below), never a link to someone else's site.
+    const design: WebsiteDesignInput = {
+      primary_color: extracted.primary_color || null,
+      color_palette: extracted.color_palette,
+      heading_font: extracted.heading_font || null,
+      body_font: extracted.body_font || null,
+      logo_candidates: extracted.logo_candidates,
+    }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const insertBrand = (row: Record<string, unknown>) => (supabase.from("brands") as any).insert(row).select().single() as Promise<{ data: BrandRow | null; error: { code?: string; message: string } | null }>
     const brandRow = {
@@ -76,8 +88,7 @@ export async function POST(request: Request) {
         brand_values: extracted.brand_values ?? [],
         website_url: parsed.data.url,
         instagram_handle: extracted.instagram_handle || null,
-        logo_url: extracted.logo_url || null,
-        primary_color: extracted.primary_color || null,
+        ...colorColumnsFrom(design),
         cta_phrase: extracted.cta_phrase || "Shop now",
         brand_personality: extracted.brand_personality || null,
         positioning: extracted.positioning || null,
@@ -85,7 +96,7 @@ export async function POST(request: Request) {
         target_emotion: extracted.target_emotion || null,
         vibe: extracted.vibe || "fun_playful",
       }
-    let { data: brand, error: insertError } = await insertBrand({ ...brandRow, brand_brain: brandBrain })
+    let { data: brand, error: insertError } = await insertBrand({ ...brandRow, brand_brain: { ...brandBrain, site_design: siteDesignFrom(design, parsed.data.url) } })
     // Migration 060 not run yet -- save the brand without its Brand Brain
     // rather than failing the whole import.
     if (isMissingBrandBrainColumn(insertError)) {
@@ -99,7 +110,8 @@ export async function POST(request: Request) {
     }
 
     // Its art direction (lib/ai/art-direction.ts), derived after the response.
-    if (brand?.id) scheduleArtDirection(brand.id)
+    // The logo is copied first, so the palette is built from the real colours and logo.
+    if (brand?.id) scheduleArtDirection(brand.id, { before: (admin) => applyWebsiteDesign(admin, brand.id, design) })
     // Its real photos (the site's images saved below + Instagram), copied and classified after the response.
     if (brand?.id) scheduleBrandPhotoSync(brand.id)
     // Its Brand Brain fills itself from the site's pages / Instagram (lib/ai/brand-brain-derive.ts).

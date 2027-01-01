@@ -29,9 +29,23 @@ const brandBaseSchema = z.object({
   pillar_styles: z.record(z.enum(POST_PILLARS), z.enum(POST_STYLES)).optional(),
 })
 
+// The look found on the brand's website (lib/web/brand-design-signals.ts via
+// the extract route), sent back by the brand form so a brand added with a
+// website gets the same colours / logo / fonts as an imported one. Logo
+// candidates are fetched server-side through safeFetch.
+const HEX = /^#[0-9a-f]{6}$/i
+export const websiteDesignSchema = z.object({
+  primary_color: z.string().regex(HEX).nullish(),
+  color_palette: z.array(z.string().regex(HEX)).max(4).optional(),
+  heading_font: z.string().max(60).nullish(),
+  body_font: z.string().max(60).nullish(),
+  logo_candidates: z.array(z.union([z.string().url().max(2000).refine((u) => /^https?:\/\//i.test(u)), z.string().max(300_000).regex(/^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/)])).max(6).optional(),
+})
+export type WebsiteDesignInput = z.infer<typeof websiteDesignSchema>
+
 // The only things a new brand needs: its name, plus a website or an
 // Instagram handle -- SocioPosts reads everything else from those.
-export const createBrandSchema = brandBaseSchema.refine(
+export const createBrandSchema = brandBaseSchema.extend({ website_design: websiteDesignSchema.optional() }).refine(
   (b) => !!(typeof b.website_url === "string" && b.website_url.trim()) || !!b.instagram_handle?.trim(),
   { message: "Add your website or Instagram handle -- we'll set up everything else from it.", path: ["website_url"] },
 )
@@ -48,6 +62,7 @@ export type CreateBrandInput = {
   website_url?: string | null
   instagram_handle?: string | null
   ai_persona?: string | null
+  website_design?: WebsiteDesignInput
 }
 
 export type UpdateBrandInput = Partial<CreateBrandInput> & {

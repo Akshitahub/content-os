@@ -6,6 +6,7 @@ import type { BrandRow } from "@/types/database"
 import { PLAN_LIMITS } from "@/types/app"
 import type { UserPlan } from "@/types/app"
 import { isInternalUnlimited } from "@/lib/usage/is-internal-unlimited"
+import { applyWebsiteDesign, colorColumnsFrom, siteDesignFrom } from "@/lib/brand-website-design"
 import { scheduleArtDirection } from "@/lib/ai/art-direction"
 import { scheduleBrandPhotoSync } from "@/lib/brand-photos"
 import { scheduleBrandBrainDerivation } from "@/lib/ai/brand-brain-derive"
@@ -111,9 +112,20 @@ export async function POST(request: Request) {
   }
 
   try {
+    // A brand added with a website gets the same look as an imported one
+    // (lib/brand-website-design.ts): the colours the form read from the site
+    // are saved with the row; the logo (and, when the form sent nothing, the
+    // whole look) is read and stored before the art direction is derived.
+    const { website_design: websiteDesign, ...fields } = parsed.data
+    const websiteUrl = typeof fields.website_url === "string" && fields.website_url.trim() ? fields.website_url.trim() : null
+    const row: Record<string, unknown> = { ...fields, user_id: user.id }
+    if (websiteUrl) {
+      Object.assign(row, colorColumnsFrom(websiteDesign))
+      row.brand_brain = { ...((fields.brand_brain as Record<string, unknown> | undefined) ?? {}), site_design: siteDesignFrom(websiteDesign, websiteUrl) }
+    }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: brand, error } = await (supabase.from("brands") as any)
-      .insert({ ...parsed.data, user_id: user.id })
+      .insert(row)
       .select()
       .single() as { data: BrandRow | null; error: { message: string } | null }
 
@@ -123,7 +135,7 @@ export async function POST(request: Request) {
     }
 
     // Its art direction (lib/ai/art-direction.ts), derived after the response.
-    if (brand?.id) scheduleArtDirection(brand.id)
+    if (brand?.id) scheduleArtDirection(brand.id, websiteUrl ? { before: (admin) => applyWebsiteDesign(admin, brand.id, websiteDesign ?? null) } : {})
     // Its real photos (website + Instagram, lib/brand-photos.ts), collected after the response.
     if (brand?.id) scheduleBrandPhotoSync(brand.id)
     // Its Brand Brain fills itself from the website / Instagram (lib/ai/brand-brain-derive.ts).
