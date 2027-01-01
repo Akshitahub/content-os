@@ -1186,6 +1186,22 @@ export type Database = {
           image_generation_count?: number
         }
       }
+      // supabase/migrations/079_platform_interest.sql -- "Notify me" on coming-soon platforms.
+      platform_interest: {
+        Row: {
+          id: string
+          user_id: string
+          platform: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          platform: string
+          created_at?: string
+        }
+        Update: never
+      }
     }
     Views: Record<string, never>
     Functions: {
@@ -1231,6 +1247,7 @@ export type PostImageGenerationSessionRow = Database["public"]["Tables"]["post_i
 export type AutopilotRunStatusRow = Database["public"]["Tables"]["autopilot_run_status"]["Row"]
 export type FestivalDateRow = Database["public"]["Tables"]["festival_dates"]["Row"]
 export type CreditPurchaseRow = Database["public"]["Tables"]["credit_purchases"]["Row"]
+export type PlatformInterestRow = Database["public"]["Tables"]["platform_interest"]["Row"]
 
 // Insert types
 export type UserInsert = Database["public"]["Tables"]["users"]["Insert"]

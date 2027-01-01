@@ -3,8 +3,9 @@
 import { useState, useCallback, useEffect } from "react"
 import { useSearchParams, useRouter, usePathname } from "next/navigation"
 import Link from "next/link"
-import { FaInstagram, FaThreads, FaPinterest, FaLinkedin, FaYoutube, FaXTwitter } from "react-icons/fa6"
+import { FaInstagram, FaFacebook, FaThreads, FaPinterest, FaLinkedin, FaYoutube, FaXTwitter } from "react-icons/fa6"
 import type { IconType } from "react-icons"
+import { Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ComingSoonBadge } from "@/components/shared/ComingSoonBadge"
 import { cn } from "@/lib/utils"
@@ -51,6 +52,7 @@ interface PlatformTile {
   connected: boolean
   handle: string | null
   description: string
+  /** Empty for platforms with no connect route yet (Facebook). */
   connectHref: string
   showDisconnect: boolean
 }
@@ -67,6 +69,10 @@ export function SocialConnections({ brandId }: { brandId: string }) {
   const [disconnecting, setDisconnecting] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [banner, setBanner] = useState<{ type: "success" | "error"; message: string } | null>(null)
+  // "Notify me" on coming-soon tiles (app/api/v1/social/platform-interest).
+  const [notified, setNotified] = useState<Set<string>>(() => new Set())
+  const [notifying, setNotifying] = useState<string | null>(null)
+  const [notifyError, setNotifyError] = useState<{ platform: string; message: string } | null>(null)
 
   const fetchStatus = useCallback(async () => {
     try {
@@ -105,6 +111,49 @@ export function SocialConnections({ brandId }: { brandId: string }) {
       }
     })()
     return () => { cancelled = true }
+  }, [])
+
+  // Platforms this user already asked to hear about, so "We'll let you know"
+  // survives a reload. Per user, not per brand.
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const res = await fetch("/api/v1/social/platform-interest")
+        const json: unknown = await res.json()
+        if (!cancelled && res.ok && !isApiError(json)) {
+          setNotified(new Set((json as { data: { platforms: string[] } }).data.platforms))
+        }
+      } catch {
+        // Leave the buttons as "Notify me" -- clicking again is harmless.
+      }
+    })()
+    return () => { cancelled = true }
+  }, [])
+
+  const handleNotify = useCallback(async (platform: string) => {
+    setNotifying(platform)
+    setNotifyError(null)
+    try {
+      const res = await fetch("/api/v1/social/platform-interest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ platform }),
+      })
+      const json: unknown = await res.json()
+      if (!res.ok || isApiError(json)) {
+        setNotifyError({
+          platform,
+          message: isApiError(json) ? json.error.message : "Couldn't save that. Please try again.",
+        })
+        return
+      }
+      setNotified((prev) => new Set(prev).add(platform))
+    } catch {
+      setNotifyError({ platform, message: "Network error. Please try again." })
+    } finally {
+      setNotifying(null)
+    }
   }, [])
 
   const hasZernioAccess = PLAN_LIMITS[plan].zernioSocialPlatforms
@@ -218,6 +267,18 @@ export function SocialConnections({ brandId }: { brandId: string }) {
         ? `/api/v1/social/instagram-direct/connect?brandId=${brandId}`
         : `/api/v1/social/instagram/connect?brandId=${brandId}`,
       showDisconnect: true,
+    },
+    {
+      // Coming soon: no connect route, not in ENABLED_SOCIAL_PLATFORMS.
+      key: "facebook",
+      label: "Facebook",
+      Icon: FaFacebook,
+      iconColor: "#1877F2",
+      connected: false,
+      handle: null,
+      description: "Connect a Facebook Page to schedule and publish posts there.",
+      connectHref: "",
+      showDisconnect: false,
     },
     {
       key: "threads",
@@ -384,7 +445,25 @@ export function SocialConnections({ brandId }: { brandId: string }) {
                     </span>
                   )
                 ) : !isEnabled ? (
-                  <ComingSoonBadge />
+                  <div className="flex items-center justify-between gap-2">
+                    <ComingSoonBadge />
+                    {notified.has(platform.key) ? (
+                      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                        <Check className="h-3 w-3" aria-hidden="true" />
+                        We&apos;ll let you know
+                      </span>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-2 text-xs"
+                        disabled={notifying === platform.key}
+                        onClick={() => handleNotify(platform.key)}
+                      >
+                        {notifying === platform.key ? "…" : "Notify me"}
+                      </Button>
+                    )}
+                  </div>
                 ) : gated ? (
                   <Button size="sm" variant="outline" className="h-7 w-full text-xs" asChild>
                     <Link href="/settings?tab=billing">Upgrade</Link>
@@ -398,6 +477,9 @@ export function SocialConnections({ brandId }: { brandId: string }) {
 
               {platform.showDisconnect && actionError && (
                 <p className="text-xs text-destructive">{actionError}</p>
+              )}
+              {notifyError?.platform === platform.key && (
+                <p className="text-xs text-destructive">{notifyError.message}</p>
               )}
             </div>
           )
