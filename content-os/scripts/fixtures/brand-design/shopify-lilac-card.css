@@ -1,0 +1,2 @@
+.card__badge .badge { background-color: rgb(var(--color-badge-background)); }
+.card-information .price { color: rgb(var(--color-foreground)); }

@@ -1,0 +1,6 @@
+:root { --brand-primary: #1D3557; --brand-secondary: #E76F51; --text: #222; --bg: #fafafa; --danger: #e63946; }
+.btn-primary { background: var(--brand-secondary) linear-gradient(transparent, transparent); color: #fff; }
+.btn-primary:hover { background-color: #e5694b; }
+.site-header { background-color: var(--brand-primary); }
+a { color: var(--brand-primary); }
+.alert-error { background: #e63946; }

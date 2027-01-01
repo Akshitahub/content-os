@@ -1,4 +1,5 @@
 import type { FetchedPage } from "@/lib/web/fetch-page"
+import { collectBrandDesignSignals } from "@/lib/web/brand-design-signals"
 import { MODELS, getApiKey } from "./models"
 import { createTextCompletion } from "@/lib/ai/provider-fallback"
 
@@ -82,9 +83,17 @@ export interface ExtractedBrandData {
   tone_of_voice: string
   brand_values: string[]
   instagram_handle: string
+  /** From the site's own CSS (lib/web/brand-design-signals.ts), never the model; "" when none was found. */
   primary_color: string
+  /** The site's brand colours, primary first ([] when none was found). */
+  color_palette: string[]
+  /** The site's heading / body font-family names ("" when none was found). */
+  heading_font: string
+  body_font: string
   cta_phrase: string
+  /** The best logo candidate found in the page itself ("" when none); logo_candidates are the rest, best first. */
   logo_url: string
+  logo_candidates: string[]
   brand_personality: string
   positioning: string
   content_pillars: string[]
@@ -129,9 +138,7 @@ export async function extractBrandFromPage(page: FetchedPage): Promise<Extracted
   "tone_of_voice": "2-4 adjectives describing the brand's writing tone, e.g. 'Warm, grounded, a little poetic'",
   "brand_values": ["up to 5 short value words/phrases evident from the copy, e.g. 'Handmade', 'Sustainability'"],
   "instagram_handle": "handle without @ if visibly present on the page, else empty string",
-  "primary_color": "dominant brand hex color if visible in the page design (e.g. '#FF5733'), else empty string",
   "cta_phrase": "the brand's call-to-action phrase visible on the page, e.g. 'Shop now', 'DM to order', 'Link in bio' — default to 'Shop now' if unclear",
-  "logo_url": "absolute URL of the brand logo image if found on the page, else empty string",
   "brand_personality": "3 words describing the brand personality, e.g. 'Bold, fun, youthful'",
   "positioning": "one sentence on what makes this brand different from competitors or alternatives — its unique angle, not just what it sells, e.g. 'The only handmade option in a market of mass-produced jewellery' or 'Priced for students, quality of premium brands'. Infer from the page's own claims (comparisons, 'why us' sections, differentiators called out); empty string if nothing on the page actually supports a specific claim — don't invent one",
   "content_pillars": ["3-5 main topics this brand would post about based on their niche, e.g. 'Product features', 'Customer stories', 'Behind the scenes'"],
@@ -158,6 +165,9 @@ export async function extractBrandFromPage(page: FetchedPage): Promise<Extracted
     }
   }
   let parsed: Partial<ExtractedBrandData>
+  // The page's real design signals -- read by fetchPage(url, { designSignals: true })
+  // from the whole page, or here from what's left of it.
+  const signals = page.designSignals ?? await collectBrandDesignSignals(page.html, page.url).catch(() => null)
   try {
     parsed = JSON.parse(cleaned)
   } catch {
@@ -173,9 +183,15 @@ export async function extractBrandFromPage(page: FetchedPage): Promise<Extracted
     tone_of_voice: parsed.tone_of_voice ?? "",
     brand_values: Array.isArray(parsed.brand_values) ? parsed.brand_values.slice(0, 10) : [],
     instagram_handle: (parsed.instagram_handle ?? "").replace(/^@/, ""),
-    primary_color: parsed.primary_color ?? "",
+    // Colours, fonts and logo come from the page's HTML and CSS, not the
+    // model: a text model can only guess them. Nothing found stays empty.
+    primary_color: signals?.primary_color ?? "",
+    color_palette: signals?.color_palette ?? [],
+    heading_font: signals?.heading_font ?? "",
+    body_font: signals?.body_font ?? "",
     cta_phrase: parsed.cta_phrase ?? "Shop now",
-    logo_url: parsed.logo_url ?? "",
+    logo_url: signals?.logo_candidates[0] ?? "",
+    logo_candidates: signals?.logo_candidates ?? [],
     brand_personality: parsed.brand_personality ?? "",
     positioning: parsed.positioning ?? "",
     content_pillars: Array.isArray(parsed.content_pillars) ? parsed.content_pillars.slice(0, 5) : [],

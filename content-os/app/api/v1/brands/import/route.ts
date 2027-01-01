@@ -44,7 +44,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const page = await fetchPage(parsed.data.url)
+    const page = await fetchPage(parsed.data.url, { designSignals: true })
     const extracted = await extractBrandFromPage(page)
 
     if (!extracted.name) {

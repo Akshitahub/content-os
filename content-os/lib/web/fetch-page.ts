@@ -6,6 +6,7 @@
  */
 
 import { safeFetch, SafeFetchError } from "@/lib/web/safe-fetch"
+import { collectBrandDesignSignals, type BrandDesignSignals } from "@/lib/web/brand-design-signals"
 
 export class PageFetchError extends Error {}
 
@@ -24,8 +25,11 @@ export interface FetchedPage {
   jsonLd: unknown[]
   /** Cleaned, truncated visible text content of the page */
   text: string
-  /** Raw HTML (used for image extraction) */
+  /** Raw HTML (used for image extraction), cut to 200,000 characters */
   html: string
+  /** The site's real colours, fonts and logo (lib/web/brand-design-signals.ts),
+   * read from the WHOLE page before the cut -- only when asked for. */
+  designSignals?: BrandDesignSignals
 }
 
 const MAX_TEXT_LENGTH = 6000
@@ -115,7 +119,7 @@ function pageFetchErrorFor(err: SafeFetchError): PageFetchError {
   }
 }
 
-export async function fetchPage(url: string): Promise<FetchedPage> {
+export async function fetchPage(url: string, opts: { designSignals?: boolean } = {}): Promise<FetchedPage> {
   let fetched: Awaited<ReturnType<typeof safeFetch>>
   try {
     fetched = await safeFetch(url, {
@@ -139,6 +143,8 @@ export async function fetchPage(url: string): Promise<FetchedPage> {
 
   const titleMatch = html.match(/<title[^>]*>([^<]*)<\/title>/i)
   const ogImageMatches = [...html.matchAll(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']*)["']/gi)]
+  // From the full HTML: a Shopify theme's CSS variables often sit past the cut below.
+  const designSignals = opts.designSignals ? await collectBrandDesignSignals(html, parsedUrl.toString()) : undefined
 
   return {
     url: parsedUrl.toString(),
@@ -150,5 +156,6 @@ export async function fetchPage(url: string): Promise<FetchedPage> {
     jsonLd: extractJsonLd(html),
     text: stripTagsToText(html).slice(0, MAX_TEXT_LENGTH),
     html: html.slice(0, 200_000),
+    ...(designSignals ? { designSignals } : {}),
   }
 }
