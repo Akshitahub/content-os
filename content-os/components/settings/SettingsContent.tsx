@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
+import { ComingSoonBadge } from "@/components/shared/ComingSoonBadge"
 import { isApiError } from "@/types/api"
 import posthog from "posthog-js"
 import { POSTHOG_KEY } from "@/lib/analytics/posthog"
@@ -817,11 +818,15 @@ function DangerZoneSection() {
 // Section 5: Connections (coming soon)
 // ---------------------------------------------------------------------------
 
+// Same coming-soon platforms as the brand page's Connections tab
+// (components/brands/SocialConnections.tsx).
 const PLATFORMS_COMING_SOON = [
-  { name: "TikTok", icon: "🎵", note: "Requires TikTok developer account" },
-  { name: "LinkedIn", icon: "💼", note: "Requires LinkedIn app" },
-  { name: "YouTube", icon: "▶️", note: "Requires Google OAuth" },
-  { name: "Twitter / X", icon: "🐦", note: "Requires X developer account" },
+  { name: "Facebook", icon: "📘" },
+  { name: "Threads", icon: "🧵" },
+  { name: "Pinterest", icon: "📌" },
+  { name: "LinkedIn", icon: "💼" },
+  { name: "YouTube", icon: "▶️" },
+  { name: "Twitter / X", icon: "🐦" },
 ] as const
 
 function ConnectionsSection({ brands }: { brands: BrandProps[] }) {
@@ -857,28 +862,12 @@ function ConnectionsSection({ brands }: { brands: BrandProps[] }) {
             <li key={platform.name} className="flex items-center justify-between rounded-md border px-4 py-3">
               <div className="flex items-center gap-3">
                 <span className="text-lg">{platform.icon}</span>
-                <div>
-                  <p className="text-sm font-medium">{platform.name}</p>
-                  <p className="text-xs text-muted-foreground">{platform.note}</p>
-                </div>
+                <p className="text-sm font-medium">{platform.name}</p>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">Not connected</span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled
-                  title="Coming soon: deploy your app first to enable OAuth callbacks"
-                >
-                  Connect
-                </Button>
-              </div>
+              <ComingSoonBadge />
             </li>
           ))}
         </ul>
-        <p className="text-xs text-muted-foreground">
-          Auto-posting requires a deployed domain for OAuth callbacks. Feature coming soon.
-        </p>
       </CardContent>
     </Card>
   )
