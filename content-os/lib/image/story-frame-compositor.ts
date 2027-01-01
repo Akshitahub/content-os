@@ -208,6 +208,8 @@ interface Composed {
    * text set over a busy photo. Never on the face or the product.
    */
   shade?: "edge" | "scrim"
+  /** Text that can't avoid the subject: the half where it covers least of the face, then the product. */
+  zone?: "top" | "bottom"
 }
 
 /** Clear space kept between text and the subject. */
@@ -227,9 +229,11 @@ function paletteGradient(p: BrandPalette, cv: FrameCanvas): Buffer {
  * The photo covering `area`, cropped so its subject stays in frame (centred
  * on it); without a subject, sharp's attention crop. Returns the image and
  * the subject boxes in canvas pixels, margin added. `whole`: when that crop
- * would cut a subject, the photo is fitted (contained) instead, the
- * leftover filled with a blurred, darkened extension of the same photo --
- * a subject is never cut.
+ * would cut a subject, a photo close to the canvas shape still fills it,
+ * moved so the face and the product stay whole (the feet or an empty edge
+ * may go); only when no crop keeps them whole is the photo fitted
+ * (contained) instead, the leftover filled with a blurred, darkened
+ * extension of the same photo.
  */
 async function placePhoto(src: Buffer, srcW: number, srcH: number, allBoxes: SubjectBox[], area: Rect, cv: FrameCanvas, opts: { whole?: boolean } = {}): Promise<{ img: Buffer; subjects: Rect[]; fitted?: boolean }> {
   const aw = rw(area), ah = rh(area)
@@ -250,13 +254,18 @@ async function placePhoto(src: Buffer, srcW: number, srcH: number, allBoxes: Sub
   // narrow column never cuts through it.
   const face = boxes.filter((b) => b.label === "face").sort((a, b) => b.w * b.h - a.w * a.h)[0]
   const cxFrac = face ? face.x + face.w / 2 : (ux0 + ux1) / 2
-  const left = Math.max(0, Math.min(sw - aw, Math.round(cxFrac * sw - aw / 2)))
-  const top = Math.max(0, Math.min(sh - ah, Math.round(((uy0 + uy1) / 2) * sh - ah / 2)))
+  let left = Math.max(0, Math.min(sw - aw, Math.round(cxFrac * sw - aw / 2)))
+  let top = Math.max(0, Math.min(sh - ah, Math.round(((uy0 + uy1) / 2) * sh - ah / 2)))
   const m = Math.round(SUBJECT_MARGIN * cv.w)
   // Would the crop cut a subject? (a hair of tolerance for box rounding)
   const tol = 0.01
   const cut = boxes.some((b) => b.x * sw < left - tol * sw || (b.x + b.w) * sw > left + aw + tol * sw || b.y * sh < top - tol * sh || (b.y + b.h) * sh > top + ah + tol * sh)
-  if (opts.whole && cut) return fitWhole(src, srcW, srcH, boxes, area, m)
+  if (opts.whole && cut) {
+    const moved = wholeCrop(boxes, sw, sh, aw, ah, left, top, srcW / srcH / (aw / ah))
+    if (!moved) return fitWhole(src, srcW, srcH, boxes, area, m)
+    left = moved.left
+    top = moved.top
+  }
   const img = await sharp(src).resize(sw, sh).extract({ left, top, width: aw, height: ah }).removeAlpha().png().toBuffer()
   const subjects = boxes
     .map((b) => ({
@@ -269,6 +278,39 @@ async function placePhoto(src: Buffer, srcW: number, srcH: number, allBoxes: Sub
     .filter((r) => r.x1 > r.x0 && r.y1 > r.y0)
     .map((r) => ({ x0: Math.round(r.x0), y0: Math.round(r.y0), x1: Math.round(r.x1), y1: Math.round(r.y1), label: r.label }))
   return { img, subjects }
+}
+
+/** How far a photo's shape may be from the canvas's and still fill it (a 2:3 photo on a 4:5 post, a 1:1 on a 4:5). */
+const FILL_SHAPE_RATIO = 0.7
+
+/**
+ * A covering crop that keeps what must never be cut whole -- the face and the
+ * product (without a product box, the outfit: torso and hips) -- for a photo
+ * close to the canvas shape; the crop centred on those kept parts, as near
+ * as it can get. The rest of a person (the feet) and empty edges may be trimmed. Null when the shapes are
+ * too far apart or no crop keeps them whole. Exported for the tests.
+ */
+export function wholeCrop(boxes: SubjectBox[], sw: number, sh: number, aw: number, ah: number, left: number, top: number, shapeRatio: number): { left: number; top: number } | null {
+  if (shapeRatio < FILL_SHAPE_RATIO || shapeRatio > 1 / FILL_SHAPE_RATIO) return null
+  const hasProduct = boxes.some((b) => b.label === "product")
+  const keep = boxes.filter((b) => b.label === "face" || b.label === "product" || b.label === "subject" || (!hasProduct && (b.label === "torso" || b.label === "hips")))
+  if (keep.length === 0) return null
+  const tol = 0.01
+  // The offsets along one axis that keep every kept box inside the window.
+  const range = (s: number, a: number, at: (b: SubjectBox) => [number, number]) => {
+    const lo = Math.max(0, ...keep.map((b) => at(b)[1] * s - a - tol * s))
+    const hi = Math.min(s - a, ...keep.map((b) => at(b)[0] * s + tol * s))
+    return lo <= hi ? { lo, hi } : null
+  }
+  const x = range(sw, aw, (b) => [b.x, b.x + b.w])
+  const y = range(sh, ah, (b) => [b.y, b.y + b.h])
+  if (!x || !y) return null
+  // Centred on what's kept (the face's headroom, not the feet), else the crop it came with.
+  const mid = (s: number, a: number, at: (b: SubjectBox) => [number, number], fallback: number) =>
+    s > a ? ((Math.min(...keep.map((b) => at(b)[0])) + Math.max(...keep.map((b) => at(b)[1]))) / 2) * s - a / 2 : fallback
+  const cx = mid(sw, aw, (b) => [b.x, b.x + b.w], left)
+  const cy = mid(sh, ah, (b) => [b.y, b.y + b.h], top)
+  return { left: Math.round(Math.max(x.lo, Math.min(x.hi, cx))), top: Math.round(Math.max(y.lo, Math.min(y.hi, cy))) }
 }
 
 /** The whole photo fitted into `area` over a blurred, darkened cover of itself -- every subject in view. */
@@ -299,6 +341,19 @@ async function fitWhole(src: Buffer, srcW: number, srcH: number, boxes: SubjectB
 export function protectedSubjects(subjects: Rect[]): Rect[] {
   const hasProduct = subjects.some((r) => r.label === "product")
   return subjects.filter((r) => r.label !== "person" && (hasProduct ? r.label !== "torso" && r.label !== "hips" : true))
+}
+
+/**
+ * The text half (zones()) that covers least of what matters when text can't
+ * avoid the subject: the face counts most, then the product. Exported for the tests.
+ */
+export function leastCoveredZone(keep: Rect[], cv: FrameCanvas): "top" | "bottom" {
+  const z = zones(cv)
+  const cost = (y0: number, y1: number) => keep.reduce((sum, r) => {
+    const overlap = Math.max(0, Math.min(r.x1, cv.w - cv.side) - Math.max(r.x0, cv.side)) * Math.max(0, Math.min(r.y1, y1) - Math.max(r.y0, y0))
+    return sum + overlap * (r.label === "face" ? 4 : 1)
+  }, 0)
+  return cost(z.top.y0, z.top.y1) <= cost(z.bottom.y0, z.bottom.y1) ? "top" : "bottom"
 }
 
 /** Mean colour of `base` inside `r` (canvas pixels), 0-255 per channel. */
@@ -401,9 +456,9 @@ export type HeadlineMeasure = (w: number, h: number) => number
  * headline, and -- measured with the real words -- the headline at a
  * readable size. Without a measure, the old size rule.
  */
-function textSize(r: Rect, cv: FrameCanvas, measure?: HeadlineMeasure): number {
+function textSize(r: Rect, cv: FrameCanvas, measure?: HeadlineMeasure, minShare = 0.24): number {
   const u = usable(r, cv)
-  if (rw(u) < cv.w * 0.36 || rh(u) < cv.h * 0.24) return 0
+  if (rw(u) < cv.w * 0.36 || rh(u) < cv.h * (measure ? minShare : 0.24)) return 0
   if (!measure) {
     const band = rw(u) >= cv.w * 0.9 && rh(u) >= cv.h * 0.3
     const column = rw(u) >= cv.w * 0.4 && rh(u) >= cv.h * 0.55
@@ -414,9 +469,10 @@ function textSize(r: Rect, cv: FrameCanvas, measure?: HeadlineMeasure): number {
 
 /**
  * The subject-free region where the headline reads biggest (inside the safe
- * area), or null when none holds it at a readable size.
+ * area), or null when none holds it at a readable size. `minShare`: the
+ * shortest region (share of the frame) worth measuring the real words in.
  */
-export function freeRegion(subjects: Rect[], cv: FrameCanvas, measure?: HeadlineMeasure): Rect | null {
+export function freeRegion(subjects: Rect[], cv: FrameCanvas, measure?: HeadlineMeasure, minShare?: number): Rect | null {
   if (subjects.length === 0) return { x0: 0, y0: 0, x1: cv.w, y1: cv.h }
   const u = { x0: Math.min(...subjects.map((r) => r.x0)), y0: Math.min(...subjects.map((r) => r.y0)), x1: Math.max(...subjects.map((r) => r.x1)), y1: Math.max(...subjects.map((r) => r.y1)) }
   const candidates: Rect[] = [
@@ -427,7 +483,7 @@ export function freeRegion(subjects: Rect[], cv: FrameCanvas, measure?: Headline
   ]
   const sized = candidates
     .filter((r) => !subjects.some((sub) => rectsIntersect(r, sub)))
-    .map((r) => ({ r, size: textSize(r, cv, measure) }))
+    .map((r) => ({ r, size: textSize(r, cv, measure, minShare) }))
     .filter((c) => c.size >= readablePx(cv))
   if (sized.length === 0) return null
   return sized.reduce((a, b) => (b.size > a.size * 1.04 || (b.size >= a.size * 0.96 && rw(usable(b.r, cv)) * rh(usable(b.r, cv)) > rw(usable(a.r, cv)) * rh(usable(a.r, cv))) ? b : a)).r
@@ -615,9 +671,11 @@ async function compose(slide: StoryFrameSlide, p: BrandPalette, rnd: Rnd, cv: Fr
     const whole = await placePhoto(src, W, H, boxes, full, cv, { whole: true })
     const base = await grained(whole.img, 22, rnd, cv)
     const keep = protectedSubjects(whole.subjects)
-    const around = keep.length < whole.subjects.length ? freeRegion(keep, cv, measure) : null
+    // A filled photo leaves a shorter band under the product: still taken
+    // when the real words read there at a readable size.
+    const around = keep.length < whole.subjects.length ? freeRegion(keep, cv, measure, 0.16) : null
     if (around) return { base, photo: true, subjects: keep, region: around, layout: "free", shade: "scrim" }
-    return { base, photo: true, subjects: whole.subjects, region: full, layout: "full", shade: "scrim" }
+    return { base, photo: true, subjects: whole.subjects, region: full, layout: "full", shade: "scrim", zone: leastCoveredZone(keep, cv) }
   }
 
   // A planned split (a contrast slide): the photo on one side, the type on
@@ -1043,6 +1101,8 @@ interface Ctx {
   /** The zones calmZone picked, in order -- and, on the shaded pass, the ones to pick again. */
   zoneLog: Zone[]
   zoneReplay?: Zone[]
+  /** Text over the subject: the half that covers least of the face and product, whatever is calmer. */
+  zoneForce?: Zone
 }
 
 
@@ -1227,6 +1287,7 @@ function calmZone(ctx: Ctx, prefer?: Zone): Zone {
 }
 
 function pickCalmZone(ctx: Ctx, prefer?: Zone): Zone {
+  if (ctx.zoneForce) return ctx.zoneForce
   const { top, bottom } = ctx.stats
   if (!top || !bottom) return prefer ?? (ctx.rnd() < 0.5 ? "top" : "bottom")
   if (Math.abs(top.std - bottom.std) < 0.03 && prefer) return prefer
@@ -1672,7 +1733,7 @@ export async function renderFrameLayers(slide: StoryFrameSlide, canvas: FrameCan
         : await (async () => { const all = await regionLuminance(bg, { x: frac.x + frac.w * 0.04, y: frac.y + frac.h * 0.04, w: frac.w * 0.92, h: frac.h * 0.92 }).catch(() => null); return { top: all, bottom: all } })()
       : { top: null, bottom: null }
     const bands = photo ? await bandStats(bg, frac) : Array<RegionStats | null>(BANDS).fill(null)
-    const ctx: Ctx = { cv: sub, f: { displayId, display, script, box, style: postStyle }, p, rnd: r, stats, bands, zoneLog: [], zoneReplay }
+    const ctx: Ctx = { cv: sub, f: { displayId, display, script, box, style: postStyle }, p, rnd: r, stats, bands, zoneLog: [], zoneReplay, zoneForce: composed.zone }
     const drawnFull = (DRAW[slide.frame] ?? hookFrame)(ctx, drawSlide)
     // Set straight: softer shadows / glows (the edge shade does the rest).
     const drawnRaw = postStyle && postStyle !== "playful" ? drawnFull.replace(/url\(#sh\)/g, "url(#shs)").replace(/url\(#glow\)/g, "url(#glows)") : drawnFull
